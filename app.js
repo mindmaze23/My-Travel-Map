@@ -102,10 +102,10 @@ $('persist').onclick=async()=>{try{const ok=await navigator.storage.persist();st
 $('backup').onclick=async()=>{if(busy||importing)return;busy=true;$('lock').disabled=true;$('backup').disabled=true;const recovery=await Vault.getRecovery();if(recovery&&!confirm('קוד השחזור של הגיבוי: '+recovery+'\nשמור אותו במקום בטוח. להמשיך לייצוא?')){busy=false;$('lock').disabled=false;$('backup').disabled=false;return}const name='my-travels-'+new Date().toISOString().slice(0,10)+'.travelbackup';let writer=null;try{if(window.showSaveFilePicker){const handle=await showSaveFilePicker({suggestedName:name,types:[{description:'גיבוי אלבום מוצפן',accept:{'application/octet-stream':['.travelbackup']}}]});writer=await handle.createWritable();let n=0;for await(const line of Vault.backupLines()){await writer.write(line);if(++n%30===0)status('storageStatus','כותב גיבוי מוצפן…')}await writer.close();writer=null;status('storageStatus','הגיבוי נשמר. שמור את הקובץ ואת הסיסמה.')}else{const size=all.reduce((a,p)=>a+(p.storedSize||0),0);if(size>100*1024**2)throw Error('לגיבוי גדול השתמש ב־Chrome או Edge במחשב.');let parts=[];for await(const line of Vault.backupLines())parts.push(line);let url=URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}));let a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);status('storageStatus','הגיבוי הוכן להורדה. בדוק שהוא נשמר במכשיר.')}}catch(e){if(writer)await writer.abort().catch(()=>{});status('storageStatus',e.name==='AbortError'?'הגיבוי בוטל.':'לא ניתן לגבות: '+e.message)}finally{busy=false;$('lock').disabled=false;$('backup').disabled=false}};
 $('restoreNew').onchange=async e=>{let file=e.target.files[0];e.target.value='';if(!file||all.length||syncSecret||busy||syncing)return;const pass=prompt('הזן את סיסמת הגיבוי:');if(!pass)return;busy=true;try{await Vault.restore(file,pass,n=>status('storageStatus','שוחזרו '+fmt(n)+' תמונות…'),true);await Vault.remember();await enterApp();status('storageStatus','הגיבוי שוחזר.')}catch(e){alert('השחזור לא הושלם: '+e.message);location.reload()}finally{busy=false}};
 function syncUI(state=syncSecret?'ready':'off',message){
- const labels={ready:'מחובר',working:'מסנכרן…',ok:'מעודכן',error:'נדרשת בדיקה',off:'לא מחובר'};
- $('restoreNewLabel').hidden=!!syncSecret||!!all.length||!!prefs.syncVersion;status('syncBadge',labels[state]);status('syncOverview',syncSecret?'↻ '+labels[state]+' · סנכרון האלבום':'↻ חיבור לאלבום קיים בטלפון או במחשב');$('syncBadge').dataset.state=state;$('syncNow').hidden=!syncSecret;$('syncNow').disabled=syncing;$('copyPair').hidden=!syncSecret;$('pairForm').hidden=!!syncSecret;
+ const labels={ready:'מחובר',working:'מסנכרן…',ok:'מעודכן',error:'נדרשת בדיקה',paused:'ממתין לחיבור',off:'לא מחובר'};
+ $('restoreNewLabel').hidden=!!syncSecret||!!all.length||!!prefs.syncVersion;status('syncBadge',labels[state]);status('syncOverview',syncSecret?'↻ '+labels[state]:'');$('syncOverview').hidden=!syncSecret;$('syncOverview').dataset.state=state;$('syncBadge').dataset.state=state;$('copyPair').hidden=!syncSecret;$('pairForm').hidden=!!syncSecret;
  if(message)status('syncStatus',message);
- else if(syncSecret)status('syncStatus','האלבום מסתנכרן אוטומטית כשהאפליקציה פתוחה ויש אינטרנט.');
+ else if(syncSecret)status('syncStatus','האלבום מסתנכרן אוטומטית כשהאפליקציה פתוחה ויש חיבור אינטרנט. בחיבור סלולרי מזוהה הוא ממתין.');
 }
 async function connectSync(secret){
  if(!TravelSync.validSecret(secret)){syncUI('error','קישור החיבור אינו תקין.');return}
@@ -116,23 +116,34 @@ async function connectSync(secret){
  finally{$('pairButton').disabled=false}
 }
 $('pairButton').onclick=()=>{const raw=$('pairInput').value.trim();let secret=raw;try{secret=new URLSearchParams(new URL(raw).hash.slice(1)).get('pair')}catch{}connectSync(secret)};
-$('copyPair').onclick=async()=>{const url=location.origin+location.pathname+'#pair='+syncSecret;try{await navigator.clipboard.writeText(url);status('syncStatus','הקישור הפרטי הועתק. פתח אותו במכשיר השני.')}catch{prompt('העתק את הקישור הפרטי למכשיר השני:',url)}};
+$('copyPair').onclick=async()=>{const url=location.origin+location.pathname+'?connect=1#pair='+syncSecret;try{await navigator.clipboard.writeText(url);status('syncStatus','הקישור הפרטי הועתק. פתח אותו במכשיר השני.')}catch{prompt('העתק את הקישור הפרטי למכשיר השני:',url)}};
 function scheduleSync(delay=900){if(!syncSecret||!unlocked)return;clearTimeout(syncTimer);syncTimer=setTimeout(runSync,delay)}
-$('syncOverview').onclick=()=>showView('syncView');$('syncNow').onclick=()=>runSync();window.addEventListener('online',()=>scheduleSync(100));document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleSync(100)});setInterval(()=>{if(!document.hidden)scheduleSync(0)},60000);
+const connection=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+function networkPause(){
+ if(!navigator.onLine||connection?.type==='none')return 'אין אינטרנט כרגע. התמונות שמורות כאן ויסונכרנו כשיחזור החיבור.';
+ if(connection?.type==='cellular'||connection?.saveData)return 'ממתין לחיבור Wi-Fi. התמונות שמורות כאן.';
+ return '';
+}
+function requireNetwork(){const reason=networkPause();if(reason)throw Error(reason)}
+function networkChanged(){if(!unlocked||!syncSecret)return;const reason=networkPause();if(reason)syncUI('paused',reason);else scheduleSync(100)}
+window.addEventListener('online',networkChanged);window.addEventListener('offline',networkChanged);
+connection?.addEventListener?.('change',networkChanged);
+window.addEventListener('hashchange',()=>{const secret=new URLSearchParams(location.hash.slice(1)).get('pair');if(!secret)return;history.replaceState(null,'',location.pathname+location.search);if(unlocked)connectSync(secret);else pairPending=secret});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)networkChanged()});setInterval(()=>{if(!document.hidden)scheduleSync(0)},60000);
 async function runSync(){
  if(!syncSecret||!unlocked||syncing)return;
  if(importing||busy){scheduleSync(3000);return}
- if(!navigator.onLine){syncUI('ready','אין אינטרנט כרגע. התמונות שמורות כאן ויסונכרנו כשיתחבר.');return}
+ const pause=networkPause();if(pause){syncUI('paused',pause);return}
  syncing=true;syncUI('working','בודק תמונות חדשות…');let sent=0,received=0,skipped=0,changed=false;
  try{
  const client=await TravelSync.client(syncSecret),remote=await client.list(),local=new Map(all.map(p=>[p.id,p])),remoteMap=new Map(remote.map(p=>[p.id,p]));
  const rp=remoteMap.get(TravelSync.prefsId),lv=prefs.syncVersion||'';
- if(rp&&rp.version>lv){try{const packet=await client.get(rp);if((prefs.syncVersion||'')<rp.version){const localLists=prefs.playlists||[];prefs={...prefs,...packet.meta,syncVersion:rp.version};if(!lv&&localLists.length){for(const p of localLists)if(!prefs.playlists.some(x=>x.name===p.name))prefs.playlists.push(p);prefs.syncVersion=TravelSync.version()}await Vault.savePrefs(prefs);changed=true}}catch(e){console.warn('Preferences sync failed')}}
- if(prefs.syncVersion&&(!rp||prefs.syncVersion>rp.version))await client.put(TravelSync.prefsId,prefs.syncVersion,{playlists:prefs.playlists||[],activePlaylist:prefs.activePlaylist||[],seconds:prefs.seconds||5});
+ if(rp&&rp.version>lv){try{requireNetwork();const packet=await client.get(rp);if((prefs.syncVersion||'')<rp.version){const localLists=prefs.playlists||[];prefs={...prefs,...packet.meta,syncVersion:rp.version};if(!lv&&localLists.length){for(const p of localLists)if(!prefs.playlists.some(x=>x.name===p.name))prefs.playlists.push(p);prefs.syncVersion=TravelSync.version()}await Vault.savePrefs(prefs);changed=true}}catch(e){console.warn('Preferences sync failed')}}
+ if(prefs.syncVersion&&(!rp||prefs.syncVersion>rp.version)){requireNetwork();await client.put(TravelSync.prefsId,prefs.syncVersion,{playlists:prefs.playlists||[],activePlaylist:prefs.activePlaylist||[],seconds:prefs.seconds||5})}
  // Download first, but never overwrite a newer local edit.
  for(const r of remote){if(r.id===TravelSync.prefsId)continue;const p=local.get(r.id);if(p&&(p.syncVersion||'')>=r.version)continue;
  status('syncStatus','מוריד תמונות מהאלבום… '+fmt(received));
- const packet=await client.get(r);if(packet.meta.id!==r.id)throw Error('נתוני תמונה לא תקינים');
+ requireNetwork();const packet=await client.get(r);if(packet.meta.id!==r.id)throw Error('נתוני תמונה לא תקינים');
  const current=local.get(r.id)||all.find(p=>p.id===r.id);if(current&&(current.syncVersion||'')>=r.version)continue;
  const m={...packet.meta,syncVersion:r.version};await Vault.savePhoto(m,packet.media,packet.thumb);
  if(current)Object.assign(current,m);else {all.push(m);local.set(m.id,m)}received++;changed=true;
@@ -143,10 +154,10 @@ async function runSync(){
  if(remoteMap.get(p.id)?.version>=v)continue;
  if((p.storedSize||0)>12500000){skipped++;continue}
  status('syncStatus','מעלה תמונות לאלבום… '+fmt(sent));const [media,thumb]=await Promise.all([Vault.photoBlob(p,'media'),Vault.photoBlob(p,'thumb')]);
- if(p.syncVersion!==v)continue;const result=await client.put(p.id,v,{...p,syncVersion:v},media,thumb);if(result==='ok')sent++;
+ if(p.syncVersion!==v)continue;requireNetwork();const result=await client.put(p.id,v,{...p,syncVersion:v},media,thumb);if(result==='ok')sent++;
  }
  syncUI(skipped?'error':'ok','הועלו '+fmt(sent)+' · התקבלו '+fmt(received)+' · '+fmt(all.length)+' תמונות במכשיר'+(skipped?' · '+fmt(skipped)+' קבצים גדולים נשארו מקומיים.':' · מעודכן.'));
- }catch(e){syncUI('error','הסנכרון ינסה שוב. '+e.message+' התמונות שכבר במכשיר לא נמחקו.')}
- finally{syncing=false;$('syncNow').disabled=false;if(changed){playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);refresh();if(!$('tripsView').hidden)fitMap()}storageInfo()}
+ }catch(e){const reason=networkPause();if(reason)syncUI('paused',reason);else syncUI('error','הסנכרון ינסה שוב. '+e.message+' התמונות שכבר במכשיר לא נמחקו.')}
+ finally{syncing=false;if(changed){playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);refresh();if(!$('tripsView').hidden)fitMap()}storageInfo()}
 }
 init();

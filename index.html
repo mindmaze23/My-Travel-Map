@@ -6,14 +6,14 @@
 <meta name="theme-color" content="#143d36">
 <title>הטיולים שלי</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <script defer src="vendor/leaflet.js"></script>
 <script defer src="vendor/exifr.js"></script>
-<script defer src="vault.js?v=5"></script>
-<script defer src="sync.js?v=5"></script>
-<script defer src="app.js?v=5"></script>
+<script defer src="vault.js?v=6"></script>
+<script defer src="sync.js?v=6"></script>
+<script defer src="app.js?v=6"></script>
 </head>
 <body>
 <main>
@@ -37,8 +37,8 @@
 <div class="summary"><strong id="total">0</strong> תמונות <span>·</span> <strong id="tripsCount">0</strong> טיולים <span>·</span> <strong id="pinnedCount">0</strong> במפה</div>
 <button id="uploadOpen" class="primary">＋ הוספת תמונות</button>
 </section>
-<nav class="navigation" aria-label="ניווט ראשי"><button data-nav="tripsView" class="nav active"><span aria-hidden="true">🗺</span> הטיולים שלי</button><button data-nav="photosView" class="nav"><span aria-hidden="true">▣</span> תמונות</button><button data-nav="showsView" class="nav"><span aria-hidden="true">▶</span> מצגות</button><button data-nav="syncView" class="nav"><span aria-hidden="true">↻</span> סנכרון וגיבוי</button></nav>
-<button id="syncOverview" class="sync-overview" type="button">↻ חיבור לאלבום קיים</button>
+<nav class="navigation" aria-label="ניווט ראשי"><button data-nav="tripsView" class="nav active"><span aria-hidden="true">🗺</span> הטיולים שלי</button><button data-nav="photosView" class="nav"><span aria-hidden="true">▣</span> תמונות</button><button data-nav="showsView" class="nav"><span aria-hidden="true">▶</span> מצגות</button><button data-nav="syncView" class="nav"><span aria-hidden="true">⚙</span> הגדרות וגיבוי</button></nav>
+<p id="syncOverview" class="sync-overview" role="status" hidden></p>
 <section class="panel" id="uploadPanel" hidden>
 <div class="head"><h2>הוספת תמונות</h2><button id="closeUpload" class="outline">סגירה</button></div>
 <label for="trip">שם הטיול</label>
@@ -80,7 +80,7 @@
 <p id="playlistStatus" class="status"></p>
 </section>
 <section class="panel backup view" id="syncView" hidden>
-<div class="sync-box"><div class="head"><h2>↻ סנכרון האלבום</h2><span id="syncBadge" class="sync-badge">לא מחובר</span></div><p id="syncStatus" role="status">חבר פעם אחת את הטלפון והמחשב לאלבום הפרטי שלך.</p><div class="row"><button id="syncNow" class="primary" hidden>↻ סנכרן עכשיו</button><button id="copyPair" class="outline" hidden>העתק קישור למכשיר נוסף</button></div><div id="pairForm"><label for="pairInput">קישור החיבור הפרטי</label><input id="pairInput" type="password" placeholder="הדבק כאן את קישור החיבור"><button id="pairButton" class="primary">חבר אלבום קיים</button></div><p class="hint">התמונות מוצפנות לפני השליחה. הקישור הפרטי מעניק גישה לאלבום — אין לשתף אותו עם זרים.</p></div>
+<div class="sync-box"><div class="head"><h2>↻ סנכרון האלבום</h2><span id="syncBadge" class="sync-badge">לא מחובר</span></div><p id="syncStatus" role="status">חבר פעם אחת את הטלפון והמחשב לאלבום הפרטי שלך.</p><div class="row"><button id="copyPair" class="outline" hidden>העתק קישור למכשיר נוסף</button></div><div id="pairForm"><label for="pairInput">קישור החיבור הפרטי</label><input id="pairInput" type="password" placeholder="הדבק כאן את קישור החיבור"><button id="pairButton" class="primary">חבר אלבום קיים</button></div><p class="hint">התמונות מוצפנות לפני השליחה. הקישור הפרטי מעניק גישה לאלבום — אין לשתף אותו עם זרים.</p></div>
 <h2>שמירה וגיבוי</h2><p>התמונות נשמרות במכשיר גם בלי אינטרנט. אל תמחק נתוני אתר ואל תשתמש בגלישה פרטית.</p>
 <div class="row"><button id="backup" class="outline">ייצוא גיבוי מוצפן</button><button id="persist" class="outline">בקשת שמירה קבועה</button><label id="restoreNewLabel" for="restoreNew" class="outline filebutton" hidden>שחזור מגיבוי</label><input id="restoreNew" class="file-input" type="file" accept=".travelbackup"></div><p id="storageStatus" class="status" role="status"></p>
 </section>
