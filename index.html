@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#143d36">
+<title>הטיולים שלי</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css?v=3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<script defer src="vendor/leaflet.js"></script>
+<script defer src="vendor/exifr.js"></script>
+<script defer src="vault.js?v=3"></script>
+<script defer src="app.js?v=3"></script>
+</head>
+<body>
+<main>
+<header class="header"><div><h1>הטיולים שלי</h1><p>כל המקומות, כל הזיכרונות.</p></div><button id="lock" class="outline" hidden>נעילה</button></header>
+<section id="login" class="panel login">
+<h2 id="loginTitle">פתיחת האלבום</h2>
+<p id="loginHint">התמונות נשמרות בצורתן המוצפנת במכשיר הזה בלבד.</p>
+<form id="loginForm">
+<label for="password">סיסמה לאלבום</label>
+<input type="password" id="password" autocomplete="current-password" required placeholder="הקלד סיסמה">
+<div id="confirmWrap" hidden><label for="confirmPassword">הקלד שוב</label><input id="confirmPassword" type="password" autocomplete="new-password"></div>
+<button type="submit" class="primary" id="openVault">כניסה</button>
+</form>
+<p class="status" id="loginStatus" role="status"></p>
+<div id="restoreWrap" hidden><label for="restore" class="outline filebutton">שחזור מגיבוי מוצפן</label><input id="restore" type="file" accept=".travelbackup" class="file-input"></div>
+</section>
+<div id="app" hidden>
+<section class="intro">
+<div class="summary"><strong id="total">0</strong> תמונות <span>·</span> <strong id="tripsCount">0</strong> טיולים <span>·</span> <strong id="pinnedCount">0</strong> במפה</div>
+<button id="uploadOpen" class="primary">הוספת תמונות</button>
+</section>
+<section class="panel" id="uploadPanel" hidden>
+<div class="head"><h2>הוספת תמונות</h2><button id="closeUpload" class="outline">סגירה</button></div>
+<label for="trip">שם הטיול</label>
+<input id="trip" list="tripNames" placeholder="למשל אתיופיה 2026"><datalist id="tripNames"></datalist>
+<div class="uploadOptions">
+<label for="camera" class="primary filebutton">📷 צילום עכשיו עם GPS</label><input class="file-input" id="camera" type="file" accept="image/*" capture="environment">
+<label for="photos" class="outline filebutton">בחירת תמונות מהגלריה</label><input class="file-input" id="photos" type="file" accept="image/*" multiple>
+<label for="files" class="outline filebutton">בחירת קבצים מקוריים / JSON</label><input class="file-input" id="files" type="file" multiple>
+<label for="folder" class="outline filebutton">בחירת תיקיית טיול במחשב</label><input class="file-input" id="folder" type="file" webkitdirectory multiple>
+</div>
+<label class="check"><input type="checkbox" id="original"> שמירת הקובץ המקורי (דורשת הרבה יותר מקום)</label>
+<p class="hint">ברירת המחדל: עותק לתצוגה עד 1920 פיקסלים, ללא שינוי בתמונות המקוריות. אפשר לבחור תמונות ונתוני Google Takeout מאותה תיקייה.</p>
+<p id="importStatus" class="status" role="status"></p><progress id="progress" hidden value="0"></progress><button id="stopImport" class="outline" hidden>עצירת ייבוא</button>
+</section>
+<section class="panel">
+<div class="head"><h2>הטיולים על המפה</h2><button class="outline" id="locate">המיקום שלי עכשיו</button></div>
+<p id="locateStatus" class="status" role="status"></p>
+<div class="row"><label for="filterTrip">טיול</label><select id="filterTrip"><option value="">כל הטיולים</option></select><button id="fit" class="outline">כל הנקודות</button></div>
+<div id="map" aria-label="מפה אינטראקטיבית של מקומות צילום"></div>
+<p id="mapStatus" class="status" role="status">לחץ על נקודה במפה להצגת התמונות באזור.</p>
+<div class="row"><label class="check"><input type="checkbox" id="detailMap"> מפת רחובות באינטרנט</label><small>טעינת רקע ממפות OpenStreetMap שולחת לאותו שירות את אזורי המפה המוצגים.</small></div>
+</section>
+<section class="panel">
+<div class="head"><h2>אלבום התמונות</h2><button id="playSingle" class="primary">▶ מצגת</button></div>
+<div class="row filters"><select id="locationFilter" aria-label="סינון מיקום"><option value="all">כל התמונות</option><option value="located">עם מיקום</option><option value="missing">בלי מיקום</option></select><input id="search" placeholder="חיפוש בשם, מקום או תאריך" aria-label="חיפוש תמונות"><button id="selectPage" class="outline">בחר דף</button></div>
+<div id="selectionBar" class="selection" hidden><span id="selectedCount"></span><button id="assign" class="primary">שייך למקום במפה</button><button id="clearSelection" class="outline">בטל בחירה</button></div>
+<p id="albumStatus" class="status"></p><button id="clearArea" class="outline" hidden>הצג שוב את כל האזור</button>
+<div id="gallery" class="gallery"></div>
+<div class="pager"><button id="pagePrev" class="outline">הקודם</button><span id="pageInfo"></span><button id="pageNext" class="outline">הבא</button></div>
+</section>
+<section class="panel">
+<h2>המצגות שלי</h2><p class="hint">בחר טיולים לפי סדר ההקרנה.</p>
+<div id="playlistTrips" class="trips"></div>
+<div class="row"><label for="seconds">משך לתמונה</label><select id="seconds"><option value="3">3 שניות</option><option value="5" selected>5 שניות</option><option value="10">10 שניות</option><option value="20">20 שניות</option></select></div>
+<div class="row"><input id="playlistName" placeholder="שם המצגת"><button id="savePlaylist" class="outline">שמור מצגת</button><button id="playPlaylist" class="primary">▶ הפעל</button></div>
+<div id="savedPlaylists" class="saved"></div>
+<p id="playlistStatus" class="status"></p>
+</section>
+<section class="panel backup">
+<h2>שמירה וגיבוי</h2><p>האלבום פרטי ומוצפן במכשיר. הוא לא מסתנכרן אוטומטית לטלפון אחר. אל תמחק נתוני אתר ואל תשתמש בגלישה פרטית.</p>
+<div class="row"><button id="backup" class="outline">ייצוא גיבוי מוצפן</button><button id="persist" class="outline">בקשת שמירה קבועה</button></div><p id="storageStatus" class="status" role="status"></p>
+</section>
+</div>
+</main>
+<dialog id="viewer"><div class="head"><div id="viewerInfo"></div><button id="closeViewer" class="outline">סגירה ✕</button></div><div class="stage"><img id="viewerImg" alt=""><p id="viewerError" hidden>לא ניתן להציג תמונה זו בדפדפן.</p></div><div class="row viewerControls"><button id="viewerPrev" class="outline">הקודמת</button><button id="viewerPlay" class="primary">השהה</button><button id="viewerNext" class="outline">הבאה</button></div></dialog>
+<dialog id="pinDialog"><h2>מיקום לתמונות שנבחרו</h2><p id="pinCoordinates"></p><label for="placeName">שם העיר או המקום (לא חובה)</label><input id="placeName" placeholder="למשל אדיס אבבה"><div class="row"><button id="savePin" class="primary">שמור מיקום</button><button id="cancelPin" class="outline">ביטול</button></div></dialog>
+<script>if('serviceWorker' in navigator) window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));</script>
+</body>
+</html>
