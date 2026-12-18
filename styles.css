@@ -34,3 +34,62 @@ input:not([type=checkbox]):not([type=file]),select{font-size:1rem;font-weight:65
 .sync-overview{display:flex;width:100%;align-items:center;justify-content:center;border:1px solid #c0d4c4;background:#dfece3;color:#143d36;min-height:51px;margin:0 0 18px;font-size:.98rem}
 
 .sync-overview{min-height:0;width:auto;display:inline-flex;border:0;background:transparent;padding:0 6px;margin:0 0 8px;font-size:.85rem;color:#486359;justify-content:flex-start;font-weight:700}.sync-overview[data-state=error]{color:#8c421f}.sync-overview[data-state=ok]{color:#246548}
+
+/* v7: compact travel archive, four clear destinations, deliberate import flow. */
+:root{font-size:19px;font-family:Arial,"Noto Sans Hebrew",sans-serif;line-height:1.4;color:#143d36;background:#edf2ee}
+body{min-height:100vh}main{width:min(1180px,calc(100% - 42px));padding:18px 0 50px}
+.header{margin-bottom:18px;gap:10px;align-items:center;padding:7px 0 16px}.header h1{font-size:clamp(2rem,4vw,2.75rem)}.brand-mark{width:55px;height:55px;border-radius:17px;font-size:38px}.header p{font-weight:650;font-size:.95rem}
+.settings-button{min-height:45px;font-size:.92rem;padding:9px 13px;flex:none}.settings-button span{font-size:1.2rem}.settings-active{background:#dbe9df}
+.overview{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 12px;background:#143d36;color:#fff;border-radius:18px;padding:15px 20px}
+.overview .summary{color:#e0eee5;font-size:1rem;font-weight:700}.overview .summary strong{font-size:1.45rem}.overview .primary{background:#f4e4c8;color:#143d36;border-color:#f4e4c8;white-space:nowrap;font-size:1.04rem}
+.navigation{margin-bottom:5px;padding:8px 0;gap:10px;background:#edf2ee}.nav{font-size:1.08rem;min-height:62px;box-shadow:0 2px 4px #143d3607}.nav span{font-size:1.25rem}.nav.active{box-shadow:0 3px 7px #143d3622}
+.status-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 9px;min-height:5px}
+#syncOverview{color:#47665b;font-size:.85rem;margin:0;font-weight:700}
+#syncOverview[data-state=error]{color:#8b421e}#syncOverview[data-state=ok]{color:#2d6c46}
+.notice{flex:1;margin:0;background:#d9ebd8;color:#17482e;font-weight:800;border-radius:10px;padding:9px 13px;line-height:1.4}
+.panel{padding:24px;border-radius:22px;border:1px solid #cfded3;background:#fff;box-shadow:0 5px 18px #143d3609}
+h2{font-size:1.65rem;font-weight:850;margin:0 0 12px}h3{font-size:1.17rem;font-weight:800;margin:0 0 9px}.head h2{margin-bottom:3px}.head p{margin:0}.head{margin-bottom:18px;align-items:center}
+.trip-panel .head{padding-bottom:10px;border-bottom:1px solid #e0e9e3}
+.trip-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(242px,1fr));gap:18px}
+.trip-card{padding:0;background:#f3f7f3;border:1px solid #bfcfc5;border-radius:16px;overflow:hidden;box-shadow:0 2px 8px #143d360a}
+.trip-cover{display:block;width:100%;padding:0;background:transparent;border:0;min-height:0;border-radius:0;text-align:right;color:#143d36;overflow:hidden}
+.trip-cover img,.trip-cover .trip-placeholder{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block}
+.trip-cover .trip-placeholder{background:#dce8df;display:grid;place-items:center;color:#44665a;font-size:50px}
+.trip-copy{display:block;padding:13px 15px 12px}.trip-copy strong{display:block;font-size:1.25rem;line-height:1.35;white-space:normal;overflow-wrap:anywhere}.trip-meta{font-size:.95rem;color:#49695c;font-weight:700;display:block;margin-top:5px}
+.trip-actions{padding:0 11px 13px;display:grid;grid-template-columns:1.35fr 1fr;gap:8px}.trip-actions button{font-size:.88rem;padding:9px 8px;min-height:48px;line-height:1.15}
+.empty-state{text-align:center;padding:34px 15px 38px;display:flex;flex-direction:column;align-items:center;gap:12px;background:#f4f8f4;border:1px dashed #c7d9cd;border-radius:16px;margin-top:13px}
+.empty-state h3{font-size:1.4rem;margin:4px 0}.empty-state p{max-width:480px;color:#4e665b;font-weight:600;font-size:1rem}.empty-state .primary{margin-top:7px;min-width:215px}
+.empty-icon{border-radius:20px;background:#dce9e0;color:#143d36;width:70px;height:70px;display:grid;place-items:center;font-size:40px}
+.album-head{display:flex;align-items:end;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-bottom:18px}
+.album-head h2{margin:4px 0 2px;font-size:1.8rem}.album-head .status{margin:4px 0}.back-link{border:0;background:transparent;padding:0;min-height:38px;font-size:.94rem;justify-content:start;color:#486a5d}
+.album-actions{margin:0}.album-actions button{white-space:nowrap;font-size:.95rem}
+.photo-filter{display:grid;grid-template-columns:auto minmax(130px,1fr) auto minmax(125px,1fr) minmax(130px,1.4fr) auto;gap:8px;align-items:center;margin:8px 0 18px;padding:11px;background:#f0f5f0;border-radius:14px}
+.photo-filter label{font-size:.88rem;color:#426054;white-space:nowrap}.photo-filter select,.photo-filter input{width:100%;min-width:0;font-size:.92rem;min-height:48px;padding:10px}.photo-filter button{font-size:.9rem;min-height:48px;white-space:nowrap;padding:9px 12px}
+.gallery{grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:13px}
+.photo{display:flex;flex-direction:column;background:#f7faf7}.photo .photoOpen{height:auto;min-height:0;aspect-ratio:4/3;display:grid;place-items:center;overflow:hidden}.photo .photoOpen img{width:100%;height:100%;object-fit:cover;aspect-ratio:4/3}.photo .details{flex:1;padding:11px}.photo .details strong{font-weight:800;overflow:hidden;text-overflow:ellipsis}.photo input{width:28px;height:28px;top:7px;right:7px;cursor:pointer}
+.photo-place{font-size:.86rem;min-height:45px;margin:0 8px 8px;padding:8px;background:#fff;border:1px solid #a9c1b3;color:#143d36}
+#map{height:clamp(440px,57vh,680px)}.map-panel .head{margin-bottom:16px}.map-panel .head p{max-width:570px}
+.upload-dialog{width:min(650px,calc(100vw - 24px));max-height:94vh;overflow-y:auto;border-radius:22px;padding:24px;background:#fff;box-shadow:0 10px 55px #0005}
+.upload-dialog .head{padding-bottom:13px;border-bottom:1px solid #d9e6dd}.upload-dialog h2{font-size:1.65rem}
+.upload-destination,.upload-source{padding:17px;border-radius:15px;background:#f1f6f1;margin:12px 0}
+.destination-modes{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px}
+.destination-modes button{font-size:1rem;min-height:56px}.destination-modes button.active{background:#143d36;color:#fff;border-color:#143d36}
+#existingTrip,#trip{width:100%;margin-top:7px}.upload-destination label{font-weight:800;font-size:.95rem}
+.uploadOptions{gap:10px;margin:12px 0}.uploadOptions button{min-height:64px;font-size:1.01rem}
+.advanced{border-top:1px solid #cbdcd0;margin-top:14px;padding-top:10px}.advanced summary{font-size:.92rem;color:#385c4d;cursor:pointer;font-weight:750;padding:8px 0}.advanced .hint{font-size:.82rem}.upload-dialog .status{line-height:1.4;min-height:1em}
+.viewerControls{gap:10px}.viewerControls button{min-height:56px}
+@media(max-width:800px){
+ main{width:calc(100% - 22px);padding-top:10px}.header{padding:4px 0 11px;margin-bottom:10px}.brand{gap:9px}.brand-mark{width:43px;height:43px;font-size:31px;border-radius:12px}.header h1{font-size:clamp(1.65rem,6vw,2rem)}.header p{font-size:.75rem}.settings-button{font-size:.76rem;min-height:43px;padding:8px 10px}.settings-button span{font-size:1rem}
+ .overview{border-radius:15px;padding:12px;gap:12px;flex-wrap:wrap}.overview .summary{font-size:.86rem;gap:4px}.overview .summary strong{font-size:1.24rem}.overview .primary{font-size:.95rem;min-height:51px;padding:10px 15px}
+ .navigation{gap:6px;padding:5px 0;margin-bottom:8px}.nav{font-size:.82rem;min-height:70px;gap:5px;padding:8px 2px}.nav span{font-size:1.4rem}
+ .panel{padding:15px;border-radius:17px}h2{font-size:1.4rem}.head h2{font-size:1.4rem}.head .outline{font-size:.89rem;padding:9px 12px;min-height:46px}
+ .trip-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.trip-copy{padding:10px}.trip-copy strong{font-size:1.06rem}.trip-meta{font-size:.8rem}.trip-actions{grid-template-columns:1fr;padding:0 8px 9px;gap:6px}.trip-actions button{font-size:.86rem;min-height:45px}.trip-actions button:last-child{min-height:38px}
+ .album-head{gap:7px}.album-head h2{font-size:1.55rem}.album-actions{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.album-actions .primary{grid-column:1/-1}.album-actions button{font-size:.94rem;min-height:50px}
+ .photo-filter{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px;margin:10px 0 14px}.photo-filter label{display:none}.photo-filter input{grid-column:1/-1}.photo-filter button{grid-column:1/-1}
+ .gallery{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.photo .details{padding:9px}.photo .details strong{font-size:.88rem}.photo .details small{font-size:.8rem}.photo-place{min-height:43px;font-size:.78rem;padding:6px}.empty-state{padding:25px 12px}.empty-state h3{font-size:1.18rem}
+ #map{height:440px;max-height:66vh}.upload-dialog{padding:16px;width:calc(100vw - 18px)}.upload-dialog h2{font-size:1.4rem}.upload-destination,.upload-source{padding:12px}.uploadOptions{grid-template-columns:1fr}.uploadOptions button{min-height:55px}.upload-dialog .head h2{font-size:1.35rem}
+}
+@media(max-width:370px){.overview .primary{width:100%}.settings-button{padding:7px}.trip-actions button{font-size:.79rem}.header h1{font-size:1.55rem}}
+
+@media(min-width:801px){.gallery{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+.map-pin{background:#ac522c;font-size:17px;font-weight:850;border:3px solid white}

@@ -6,20 +6,50 @@ const el=(tag,text,cls)=>{let x=document.createElement(tag);if(text!==undefined)
 const btn=(text,action,cls='outline')=>{let b=el('button',text,cls);b.type='button';b.onclick=action;return b};
 const valid=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180&&!(a===0&&b===0);
 const located=p=>valid(p.lat,p.lon);
-const dateLabel=p=>p.date?new Date(p.date).toLocaleString('he-IL',{dateStyle:'medium',timeStyle:'short'}):'תאריך צילום לא ידוע';
+const dateLabel=p=>p.date&&Number.isFinite(Date.parse(p.date))?new Date(p.date).toLocaleString('he-IL',{dateStyle:'medium',timeStyle:'short'}):'תאריך לא ידוע';
 const sources={exif:'GPS מקורי',takeout:'Google Takeout',live:'GPS בזמן הצילום',manual:'שיוך ידני',library:'מיקום מאלבום Google'};
-let all=[],prefs={playlists:[]},selected=new Set(),area=null,page=0,importing=false,stop=false,busy=false,unlocked=false,restoring=null,viewToken=0,pin=null,assignMode=false,albumURLs=[],viewerURL=null,viewItems=[],viewIndex=0,viewerTimer=null,playing=false,viewerSeconds=5,playlist=[],map,markerLayer,liveMarker,tileLayer;
+let all=[],prefs={playlists:[]},selected=new Set(),area=null,page=0,importing=false,stop=false,busy=false,unlocked=false,restoring=null,viewToken=0,pin=null,assignMode=false,albumURLs=[],viewerURL=null,viewItems=[],viewIndex=0,viewerTimer=null,playing=false,viewerSeconds=5,playlist=[],map,markerLayer,liveMarker,tileLayer,worldLayer;
 const pageSize=40;
+let activeTrip='',uploadMode='new',noticeTimer=null;
 let pairPending=new URLSearchParams(location.hash.slice(1)).get('pair'),syncSecret=null,syncing=false,syncTimer=null,tripURLs=[],tripToken=0;
 if(pairPending)history.replaceState(null,'',location.pathname+location.search);
-function showView(id,scroll=true){for(const view of document.querySelectorAll('.view'))view.hidden=view.id!==id;for(const b of document.querySelectorAll('[data-nav]')){let active=b.dataset.nav===id;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false')}if(id==='tripsView'&&map)requestAnimationFrame(()=>{map.invalidateSize();drawMap()});if(id==='photosView')renderAlbum();if(scroll)document.querySelector('.navigation').scrollIntoView({block:'start',behavior:'smooth'})}
-for(const b of document.querySelectorAll('[data-nav]'))b.onclick=()=>showView(b.dataset.nav);
-function chooseTrip(name){$('filterTrip').value=name;$('albumTrip').value=name;area=null;page=0;selected.clear();drawMap();showView('photosView')}
-$('allTrips').onclick=()=>chooseTrip('');
-$('albumTrip').onchange=()=>chooseTrip($('albumTrip').value);
-function renderTripCards(){let token=++tripToken;for(const url of tripURLs)URL.revokeObjectURL(url);tripURLs=[];const groups=new Map();for(const p of all){let a=groups.get(p.trip)||[];a.push(p);groups.set(p.trip,a)}const cards=[];for(const [name,photos] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'he'))){const b=btn('',()=>chooseTrip(name),'trip-card'),placeholder=el('span','▧','trip-placeholder'),copy=el('span',undefined,'trip-copy');copy.append(el('strong',name),el('small',fmt(photos.length)+' תמונות'));b.append(placeholder,copy);cards.push(b);const cover=photos.find(p=>!p.unsupported);if(cover)(async()=>{try{const blob=await Vault.photoBlob(cover,'thumb');if(token!==tripToken||!blob.size)return;const img=el('img');img.alt='';const url=URL.createObjectURL(blob);tripURLs.push(url);img.src=url;placeholder.replaceWith(img)}catch{}})()}$('tripCards').replaceChildren(...(cards.length?cards:[el('p','כאן יופיעו האלבומים שלך כשתוסיף תמונות או תחבר את האלבום הקיים.','empty-trips')]))}
+function notify(text){clearTimeout(noticeTimer);status('notice',text);$('notice').hidden=!text;if(text)noticeTimer=setTimeout(()=>{$('notice').hidden=true},18000)}
+function showView(id,scroll=true){
+ for(const view of document.querySelectorAll('.view'))view.hidden=view.id!==id;
+ for(const b of document.querySelectorAll('[data-nav]')){const active=b.dataset.nav===id;b.classList.toggle('active',active);b.setAttribute('aria-current',active?'page':'false')}
+ $('settingsOpen').classList.toggle('settings-active',id==='syncView');
+ if(id==='mapView'&&map)requestAnimationFrame(()=>{map.invalidateSize();drawMap();fitMap()});
+ if(id==='photosView')renderAlbum();
+ if(id==='tripsView')renderTripCards();
+ if(scroll)window.scrollTo({top:0,behavior:'auto'});
+}
+function cancelAssignment(){assignMode=false;pin=null;$('mapCancelAssign').hidden=true;status('mapStatus','לחץ על סימון במפה כדי לפתוח תמונות מהמקום.')}
+for(const b of document.querySelectorAll('[data-nav]'))b.onclick=()=>{cancelAssignment();if(b.dataset.nav==='photosView')chooseTrip('');else{if(b.dataset.nav==='mapView')$('filterTrip').value='';showView(b.dataset.nav)}};
+function chooseTrip(name,scroll=true){activeTrip=name||'';$('albumTrip').value=activeTrip;area=null;page=0;selected.clear();cancelAssignment();$('locationFilter').value='all';$('search').value='';showView('photosView',scroll)}
+$('albumTrip').onchange=()=>chooseTrip($('albumTrip').value,false);
+$('backTrips').onclick=()=>showView('tripsView');
+$('settingsOpen').onclick=()=>showView('syncView');
+$('settingsBack').onclick=()=>showView('tripsView');
+$('emptyConnect').onclick=()=>showView('syncView');
+$('albumMap').onclick=()=>{$('filterTrip').value=activeTrip;cancelAssignment();showView('mapView')};
+function renderTripCards(){
+ if($('tripsView').hidden)return;
+ let token=++tripToken;for(const url of tripURLs)URL.revokeObjectURL(url);tripURLs=[];
+ const groups=new Map();for(const p of all){let a=groups.get(p.trip);if(!a)groups.set(p.trip,a=[]);a.push(p)}
+ const cards=[];
+ for(const [name,photos] of [...groups].sort((a,b)=>a[0].localeCompare(b[0],'he'))){
+ const card=el('article',undefined,'trip-card'),b=btn('',()=>chooseTrip(name),'trip-cover'),placeholder=el('span','▧','trip-placeholder'),copy=el('span',undefined,'trip-copy');
+ const year=photos.map(p=>p.date?.slice(0,4)).filter(Boolean).sort().at(-1);
+ copy.append(el('strong',name),el('span',fmt(photos.length)+' תמונות'+(year?' · '+year:''),'trip-meta'));
+ b.setAttribute('aria-label','פתח אלבום '+name);b.append(placeholder,copy);
+ const actions=el('div',undefined,'trip-actions');actions.append(btn('＋ הוסף תמונות',()=>openUpload(name),'outline'),btn('▶ מצגת',()=>openViewer(sorted(photos),0,true,Number($('seconds').value)),'outline'));
+ card.append(b,actions);cards.push(card);
+ const cover=photos.find(p=>!p.unsupported);if(cover)(async()=>{try{const blob=await Vault.photoBlob(cover,'thumb');if(token!==tripToken||!blob.size)return;const img=el('img');img.alt='';const url=URL.createObjectURL(blob);tripURLs.push(url);img.src=url;placeholder.replaceWith(img)}catch{}})()
+ }
+ $('tripCards').replaceChildren(...cards);$('emptyTrips').hidden=cards.length>0;$('tripHint').hidden=!cards.length;$('emptyConnect').hidden=!!syncSecret;
+}
 
-const sorted=items=>[...items].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')||a.name.localeCompare(b.name));
+const sorted=items=>[...items].sort((a,b)=>String(a.date||'9999').localeCompare(String(b.date||'9999'))||String(a.name||'').localeCompare(String(b.name||'')));
 function geo(){return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(Error('GPS אינו זמין'));navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy}),reject,{enableHighAccuracy:true,maximumAge:0,timeout:20000})})}
 async function init(){
  try{if(!window.isSecureContext||!crypto.subtle)throw Error('יש לפתוח דרך HTTPS');await Vault.init();
@@ -36,7 +66,7 @@ async function lockUI(){
  for(const url of albumURLs)URL.revokeObjectURL(url);albumURLs=[];if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=null;
  all=[];selected.clear();area=null;playlist=[];prefs={playlists:[]};if(markerLayer)markerLayer.clearLayers();if(liveMarker){liveMarker.remove();liveMarker=null}if(tileLayer&&map)map.removeLayer(tileLayer);if(map)map.setView([15,10],2);
  $('detailMap').checked=false;$('mapStatus').textContent='לחץ על נקודה במפה להצגת התמונות באזור.';$('locateStatus').textContent='';$('gallery').replaceChildren();$('playlistTrips').replaceChildren();$('savedPlaylists').replaceChildren();$('filterTrip').replaceChildren(new Option('כל הטיולים',''));$('tripNames').replaceChildren();$('trip').value='';$('search').value='';$('playlistName').value='';$('viewerInfo').textContent='';$('viewerImg').removeAttribute('src');$('importStatus').textContent='';$('storageStatus').textContent='';$('total').textContent='0';$('pinnedCount').textContent='0';$('tripsCount').textContent='0';
- Vault.lock();$('app').hidden=true;$('lock').hidden=true;$('login').hidden=false;$('password').value='';$('confirmPassword').value='';$('uploadPanel').hidden=true;restoring=null;
+ Vault.lock();$('app').hidden=true;$('lock').hidden=true;$('login').hidden=false;$('password').value='';$('confirmPassword').value='';if($('uploadPanel').open)$('uploadPanel').close();restoring=null;
  const cfg=await Vault.config();const exists=!!cfg;
  $('loginTitle').textContent=exists?'כניסה אחרונה לאלבום':'פתיחת האלבום';
  $('authModeWrap').hidden=true;$('authMode').value=exists?(cfg.mode==='pin'?'pin':'password'):'pin';setAuthMode($('authMode').value,exists);
@@ -50,29 +80,105 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$(
  try{if(restoring)await Vault.restore(restoring,pass,n=>status('loginStatus','שוחזרו '+fmt(n)+' תמונות…'));else if(await Vault.config())await Vault.unlock(pass);else{const mode=$('authMode').value; if(mode==='pin'&&!/^\d{6}$/.test(pass))throw Error('יש להקליד בדיוק 6 ספרות');if(mode==='password'&&pass.length<8)throw Error('בחר סיסמה של 8 תווים לפחות');if(pass!==$('confirmPassword').value)throw Error('הקוד או הסיסמה אינם זהים');await Vault.create(pass,mode)}await Vault.remember();await enterApp();
  }catch(e){Vault.lock();status('loginStatus',e.message==='Wrong password'?'סיסמה שגויה. נסה שוב.':('לא ניתן לפתוח: '+e.message))}finally{pass='';busy=false;$('openVault').disabled=false}};
 async function enterApp(){
- all=await Vault.loadMeta();prefs={playlists:[],...(await Vault.getPrefs())};playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);unlocked=true;$('password').value='';$('confirmPassword').value='';$('login').hidden=true;$('app').hidden=false;$('lock').hidden=true;initMap();showView('tripsView',false);map.invalidateSize();refresh();fitMap();storageInfo();
- syncSecret=await Vault.getSyncSecret();syncUI();
+ all=await Vault.loadMeta();prefs={playlists:[],...(await Vault.getPrefs())};playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);unlocked=true;$('password').value='';$('confirmPassword').value='';$('login').hidden=true;$('app').hidden=false;$('lock').hidden=true;$('settingsOpen').hidden=false;initMap();showView('tripsView',false);refresh();storageInfo();
+ syncSecret=await Vault.getSyncSecret();syncUI();renderTripCards();
  if(pairPending){const key=pairPending;pairPending=null;await connectSync(key)}else if(syncSecret)scheduleSync(100);
 }
 $('lock').onclick=()=>{if(importing||busy||syncing)return;Vault.forget().then(lockUI)};
 
-$('uploadOpen').onclick=()=>{$('uploadPanel').hidden=false;$('uploadPanel').scrollIntoView({block:'start'})};$('closeUpload').onclick=()=>{if(!importing)$('uploadPanel').hidden=true};
-function initMap(){if(map)return;map=L.map('map',{scrollWheelZoom:true,preferCanvas:true,maxZoom:14}).setView([15,10],2);map.attributionControl.setPrefix(false);map.attributionControl.addAttribution('Natural Earth');markerLayer=L.layerGroup().addTo(map);fetch('world.json').then(r=>r.json()).then(world=>L.geoJSON(world,{interactive:false,style:{color:'#8ea898',weight:.7,fillColor:'#d7e2ce',fillOpacity:1}}).addTo(map).bringToBack()).catch(()=>status('mapStatus','רקע מפת העולם לא נטען.'));map.on('zoomend moveend',()=>{if(unlocked)drawMap()});map.on('click',e=>{if(assignMode){pin={lat:e.latlng.lat,lon:e.latlng.lng};status('pinCoordinates',pin.lat.toFixed(4)+', '+pin.lon.toFixed(4));$('placeName').value='';$('pinDialog').showModal()}});tileLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});$('detailMap').onchange=()=>{if($('detailMap').checked){tileLayer.addTo(map);tileLayer.bringToBack()}else map.removeLayer(tileLayer)}}
-function tripNames(){return [...new Set(all.map(a=>a.trip))].sort((a,b)=>a.localeCompare(b,'he'))}
-function tripPhotos(){const value=$('filterTrip').value;return value?all.filter(p=>p.trip===value):all}
-function drawMap(){if(!map||!unlocked)return;markerLayer.clearLayers();const groups=new Map();const zoom=map.getZoom();for(const p of tripPhotos()){if(!located(p))continue;const point=map.project([p.lat,p.lon],zoom),k=Math.floor(point.x/58)+':'+Math.floor(point.y/58);let g=groups.get(k);if(!g)groups.set(k,g={lat:0,lon:0,items:[]});g.items.push(p);g.lat+=p.lat;g.lon+=p.lon}
- for(const g of groups.values()){const n=g.items.length;const icon=L.divIcon({className:n>1?'cluster':'map-pin',html:n>1?String(n):'●',iconSize:n>1?[44,44]:[26,26],iconAnchor:n>1?[22,22]:[13,13]});L.marker([g.lat/n,g.lon/n],{icon,title:n+' תמונות',keyboard:true}).addTo(markerLayer).on('click',()=>{if(assignMode){pin={lat:g.lat/n,lon:g.lon/n};status('pinCoordinates',pin.lat.toFixed(4)+', '+pin.lon.toFixed(4));$('placeName').value='';$('pinDialog').showModal();return}area=new Set(g.items.map(p=>p.id));page=0;status('mapStatus',fmt(n)+' תמונות באזור שנבחר');showView('photosView')})}
+function resolveUploadTrip(){
+ if(uploadMode==='existing')return $('existingTrip').value;
+ const name=$('trip').value.trim().normalize('NFC');return tripNames().find(n=>n.normalize('NFC').toLocaleLowerCase('he')===name.toLocaleLowerCase('he'))||name
 }
-function fitMap(){const pts=tripPhotos().filter(located).map(p=>[p.lat,p.lon]);if(pts.length===1)map.setView(pts[0],8);else if(pts.length>1)map.fitBounds(pts,{maxZoom:8,padding:[20,20]});else if(liveMarker)map.setView(liveMarker.getLatLng(),8);else map.setView([15,10],2)}
-$('fit').onclick=()=>{if(assignMode){assignMode=false;status('mapStatus','לחץ על נקודה במפה להצגת התמונות באזור.')}area=null;page=0;renderAlbum();fitMap()};
+function setUploadMode(mode){
+ uploadMode=mode==='existing'&&tripNames().length?'existing':'new';
+ $('uploadExisting').classList.toggle('active',uploadMode==='existing');$('uploadNew').classList.toggle('active',uploadMode==='new');
+ $('uploadExisting').setAttribute('aria-pressed',String(uploadMode==='existing'));$('uploadNew').setAttribute('aria-pressed',String(uploadMode==='new'));
+ $('existingWrap').hidden=uploadMode!=='existing';$('newWrap').hidden=uploadMode!=='new';status('importStatus','');
+}
+function openUpload(name='',forceNew=false){
+ if(!unlocked||importing)return;
+ const names=tripNames();$('existingTrip').replaceChildren(new Option('בחר אלבום…',''),...names.map(n=>new Option(n,n)));
+ $('uploadExisting').disabled=!names.length;$('trip').value='';
+ $('existingTrip').value=names.includes(name)?name:(names.length===1?names[0]:'');
+ setUploadMode(forceNew||!names.length?'new':'existing');$('uploadPanel').showModal();
+}
+function openPicker(id){if(importing)return;const trip=resolveUploadTrip();if(!trip){status('importStatus',uploadMode==='new'?'תחילה הזן שם לאלבום החדש.':'תחילה בחר אלבום קיים.');$(uploadMode==='new'?'trip':'existingTrip').focus();return}$(id).click()}
+$('uploadOpen').onclick=()=>openUpload($('photosView').hidden?'':activeTrip);
+$('newTrip').onclick=()=>openUpload('',true);$('emptyAdd').onclick=()=>openUpload('',true);
+$('addToAlbum').onclick=$('emptyPhotosAdd').onclick=()=>openUpload(activeTrip);
+$('uploadExisting').onclick=()=>setUploadMode('existing');$('uploadNew').onclick=()=>setUploadMode('new');
+$('closeUpload').onclick=()=>{if(!importing)$('uploadPanel').close()};
+$('uploadPanel').addEventListener('cancel',e=>{if(importing)e.preventDefault()});
+for(const [button,input] of [['choosePhotos','photos'],['chooseCamera','camera'],['chooseFiles','files'],['chooseFolder','folder']])$(button).onclick=()=>openPicker(input);
+function initMap(){
+ if(map)return;
+ map=L.map('map',{scrollWheelZoom:true,preferCanvas:true,maxZoom:14}).setView([15,10],2);
+ map.attributionControl.setPrefix(false);map.attributionControl.addAttribution('Natural Earth');
+ markerLayer=L.layerGroup().addTo(map);
+ fetch('world.json').then(r=>r.json()).then(world=>{worldLayer=L.geoJSON(world,{interactive:false,style:{color:'#789487',weight:1.1,fillColor:'#d7e2ce',fillOpacity:1}});worldLayer.addTo(map).bringToBack()}).catch(()=>status('mapStatus','רקע מפת העולם לא נטען.'));
+ map.on('zoomend moveend',()=>{if(unlocked)drawMap()});
+ map.on('click',e=>{if(assignMode){pin={lat:e.latlng.lat,lon:e.latlng.lng};status('pinCoordinates','מיקום: '+pin.lat.toFixed(4)+', '+pin.lon.toFixed(4));$('placeName').value='';$('pinDialog').showModal()}});
+ tileLayer=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+ tileLayer.on('load',()=>{if($('detailMap').checked&&worldLayer&&map.hasLayer(worldLayer))map.removeLayer(worldLayer)});
+ tileLayer.on('tileerror',()=>{if(worldLayer&&!map.hasLayer(worldLayer))worldLayer.addTo(map).bringToBack()});
+ $('detailMap').onchange=()=>{if($('detailMap').checked){tileLayer.addTo(map);tileLayer.bringToBack()}else{map.removeLayer(tileLayer);if(worldLayer&&!map.hasLayer(worldLayer))worldLayer.addTo(map).bringToBack()}};
+}
+function tripNames(){return [...new Set(all.map(a=>a.trip))].sort((a,b)=>a.localeCompare(b,'he'))}
+function mapPhotos(){const value=$('filterTrip').value;return value?all.filter(p=>p.trip===value):all}
+function albumPhotos(){return activeTrip?all.filter(p=>p.trip===activeTrip):all}
+function drawMap(){if(!map||!unlocked||$('mapView').hidden)return;markerLayer.clearLayers();const groups=new Map();const zoom=map.getZoom();for(const p of mapPhotos()){if(!located(p))continue;const point=map.project([p.lat,p.lon],zoom),k=Math.floor(point.x/58)+':'+Math.floor(point.y/58);let g=groups.get(k);if(!g)groups.set(k,g={lat:0,lon:0,items:[]});g.items.push(p);g.lat+=p.lat;g.lon+=p.lon}
+ for(const g of groups.values()){const n=g.items.length;const icon=L.divIcon({className:n>1?'cluster':'map-pin',html:String(n),iconSize:[44,44],iconAnchor:[22,22]});L.marker([g.lat/n,g.lon/n],{icon,title:n+' תמונות',keyboard:true}).addTo(markerLayer).on('click',()=>{if(assignMode){pin={lat:g.lat/n,lon:g.lon/n};status('pinCoordinates',pin.lat.toFixed(4)+', '+pin.lon.toFixed(4));$('placeName').value='';$('pinDialog').showModal();return}activeTrip=$('filterTrip').value;area=new Set(g.items.map(p=>p.id));page=0;selected.clear();$('albumTrip').value=activeTrip;$('search').value='';$('locationFilter').value='all';status('mapStatus',fmt(n)+' תמונות באזור שנבחר');showView('photosView')})}
+}
+function fitMap(){const pts=mapPhotos().filter(located).map(p=>[p.lat,p.lon]);if(pts.length===1)map.setView(pts[0],$('detailMap').checked?9:4);else if(pts.length>1)map.fitBounds(pts,{maxZoom:$('detailMap').checked?9:5,padding:[35,35]});else if(liveMarker)map.setView(liveMarker.getLatLng(),$('detailMap').checked?9:4);else map.setView([15,10],2)}
+$('fit').onclick=()=>{fitMap()};
 $('locate').onclick=async()=>{if(!unlocked)return;$('locate').disabled=true;status('locateStatus','ממתינים למיקום…');try{let p=await geo();if(!unlocked)return;if(liveMarker)liveMarker.remove();liveMarker=L.circleMarker([p.lat,p.lon],{radius:10,color:'white',weight:3,fillColor:'#0875cf',fillOpacity:1}).addTo(map).bindTooltip('המיקום שלי');map.setView([p.lat,p.lon],10);status('locateStatus','המיקום התקבל, דיוק משוער '+Math.round(p.accuracy)+' מטר.')}catch{if(unlocked)status('locateStatus','לא התקבל מיקום. ודא שהרשאת מיקום ניתנה.')}finally{$('locate').disabled=false}};
-function refresh(){$('restoreNewLabel').hidden=!!syncSecret||!!all.length||!!prefs.syncVersion;let t=$('filterTrip').value,names=tripNames();$('filterTrip').replaceChildren(new Option('כל הטיולים',''),...names.map(n=>new Option(n,n)));$('filterTrip').value=names.includes(t)?t:'';$('albumTrip').replaceChildren(new Option('כל הטיולים',''),...names.map(n=>new Option(n,n)));$('albumTrip').value=$('filterTrip').value;$('tripNames').replaceChildren(...names.map(n=>{const o=document.createElement('option');o.value=n;return o}));status('total',fmt(all.length));status('tripsCount',fmt(names.length));status('pinnedCount',fmt(all.filter(located).length));drawMap();renderAlbum();renderPlaylists();renderTripCards()}
-function filtered(){let q=$('search').value.trim().toLocaleLowerCase('he'),f=$('locationFilter').value;return sorted(tripPhotos().filter(p=>(!area||area.has(p.id))&&(f==='all'||(f==='located'?located(p):!located(p)))&&(!q||[p.trip,p.name,p.place,p.date,dateLabel(p)].some(s=>String(s||'').toLocaleLowerCase('he').includes(q)))))}
+function refresh(){
+ $('restoreNewLabel').hidden=!!syncSecret||!!all.length||!!prefs.syncVersion;
+ const t=$('filterTrip').value,names=tripNames();if(activeTrip&&!names.includes(activeTrip))activeTrip='';
+ $('filterTrip').replaceChildren(new Option('כל הטיולים',''),...names.map(n=>new Option(n,n)));$('filterTrip').value=names.includes(t)?t:'';
+ $('albumTrip').replaceChildren(new Option('כל הטיולים',''),...names.map(n=>new Option(n,n)));$('albumTrip').value=activeTrip;
+ status('total',fmt(all.length));status('tripsCount',fmt(names.length));status('pinnedCount',fmt(all.filter(located).length));
+ drawMap();renderAlbum();renderPlaylists();renderTripCards()
+}
+function filtered(){const q=$('search').value.trim().toLocaleLowerCase('he'),f=$('locationFilter').value;return sorted(albumPhotos().filter(p=>(!area||area.has(p.id))&&(f==='all'||(f==='located'?located(p):!located(p)))&&(!q||[p.trip,p.name,p.place,p.date,dateLabel(p)].some(s=>String(s||'').toLocaleLowerCase('he').includes(q)))))}
 function selectUI(){status('selectedCount',fmt(selected.size)+' תמונות נבחרו');$('selectionBar').hidden=selected.size===0;if(!selected.size)assignMode=false}
-function renderAlbum(){if($('photosView').hidden)return;let token=++viewToken;for(const url of albumURLs)URL.revokeObjectURL(url);albumURLs=[];const list=filtered();const pages=Math.max(1,Math.ceil(list.length/pageSize));page=Math.min(page,pages-1);let entries=list.slice(page*pageSize,(page+1)*pageSize);status('albumStatus',list.length?fmt(list.length)+' תמונות':'אין תמונות בתצוגה זו');$('clearArea').hidden=!area;status('pageInfo',(page+1)+' / '+pages);$('pagePrev').disabled=page===0;$('pageNext').disabled=page+1>=pages;$('playSingle').disabled=!list.length;$('selectPage').disabled=!entries.length;
- const cards=entries.map((p,i)=>{let card=el('article',undefined,'photo'+(selected.has(p.id)?' selected':''));let open=btn('טוען…',()=>openViewer(list,page*pageSize+i,false),'photoOpen');open.setAttribute('aria-label','פתח '+p.name);let img=el('img');img.alt=p.name;open.replaceChildren(img);let select=el('input');select.type='checkbox';select.checked=selected.has(p.id);select.setAttribute('aria-label','בחר '+p.name);select.onchange=()=>{if(select.checked)selected.add(p.id);else selected.delete(p.id);card.classList.toggle('selected',select.checked);selectUI()};let detail=el('div',undefined,'details');detail.append(el('strong',p.trip),el('small',dateLabel(p)),el('small',located(p)?'📍 '+(p.place||sources[p.source]||'מיקום'): 'ללא מיקום'));card.append(open,select,detail);(async()=>{try{const blob=await Vault.photoBlob(p,'thumb');if(token!==viewToken||!unlocked)return;let url=URL.createObjectURL(blob);albumURLs.push(url);img.src=url;img.onerror=()=>{open.textContent='תמונה לא זמינה לתצוגה'}}catch{if(token===viewToken)open.textContent='לא ניתן לטעון'}})();return card});$('gallery').replaceChildren(...cards);selectUI()}
-for(const id of ['filterTrip','locationFilter'])$(id).onchange=()=>{page=0;area=null;selected.clear();drawMap();renderAlbum();if(id==='filterTrip'){$('albumTrip').value=$('filterTrip').value;fitMap()}};$('search').oninput=()=>{page=0;renderAlbum()};$('clearArea').onclick=()=>{area=null;page=0;renderAlbum()};$('pagePrev').onclick=()=>{page--;renderAlbum()};$('pageNext').onclick=()=>{page++;renderAlbum()};$('selectPage').onclick=()=>{for(const p of filtered().slice(page*pageSize,(page+1)*pageSize))selected.add(p.id);renderAlbum()};$('clearSelection').onclick=()=>{selected.clear();renderAlbum()};$('assign').onclick=()=>{assignMode=true;showView('tripsView',false);status('mapStatus','לחץ על המקום שבו צולמו '+fmt(selected.size)+' התמונות שבחרת.');$('map').scrollIntoView({block:'center'})};$('cancelPin').onclick=()=>{$('pinDialog').close();assignMode=false;status('mapStatus','שיוך בוטל.')};
-$('savePin').onclick=async()=>{if(!pin||busy)return;busy=true;$('savePin').disabled=true;let count=0;try{for(const p of all.filter(p=>selected.has(p.id))){let revised={...p,lat:pin.lat,lon:pin.lon,source:'manual',place:$('placeName').value.trim(),syncVersion:TravelSync.version()};await Vault.saveMeta(revised);Object.assign(p,revised);count++}selected.clear();$('pinDialog').close();assignMode=false;area=null;refresh();status('mapStatus','נשמר מקום ל־'+fmt(count)+' תמונות.');scheduleSync()}catch{status('pinCoordinates','השמירה נעצרה לאחר '+count+' תמונות. בדוק מקום פנוי במכשיר.')}finally{busy=false;$('savePin').disabled=false}};
+function renderAlbum(){
+ if($('photosView').hidden)return;
+ const token=++viewToken;for(const url of albumURLs)URL.revokeObjectURL(url);albumURLs=[];
+ const list=filtered(),pages=Math.max(1,Math.ceil(list.length/pageSize));page=Math.min(page,pages-1);const entries=list.slice(page*pageSize,(page+1)*pageSize);
+ status('albumTitle',area?'תמונות מהמקום הנבחר':activeTrip||'כל התמונות');
+ status('albumStatus',fmt(list.length)+' תמונות'+(list.length?' · '+fmt(list.filter(located).length)+' עם מיקום':''));
+ $('addToAlbum').textContent=activeTrip?'＋ הוסף לאלבום':'＋ הוספת תמונות';
+ $('clearArea').hidden=!area;status('pageInfo','עמוד '+(page+1)+' מתוך '+pages);$('pagePrev').disabled=page===0;$('pageNext').disabled=page+1>=pages;$('pager').hidden=pages<=1;
+ $('playSingle').disabled=!list.length;$('albumMap').disabled=!albumPhotos().some(located);$('selectPage').disabled=!entries.length;
+ $('emptyPhotos').hidden=!!list.length;const hasPhotos=albumPhotos().length>0;status('emptyPhotoTitle',hasPhotos?'לא נמצאו תמונות בסינון הזה':'אין כאן תמונות עדיין');status('emptyPhotoText',hasPhotos?'אפשר לשנות את הסינון או להציג את כל התמונות.':'לחץ על הוספת תמונות ובחר את התמונות שלך.');$('resetFilters').hidden=!hasPhotos;$('emptyPhotosAdd').hidden=hasPhotos;
+ const cards=entries.map((p,i)=>{
+ const card=el('article',undefined,'photo'+(selected.has(p.id)?' selected':''));
+ const open=btn('',()=>openViewer(list,page*pageSize+i,false),'photoOpen');open.setAttribute('aria-label','פתח '+p.name);
+ const img=el('img');img.alt=p.name;open.append(img);
+ const select=el('input');select.type='checkbox';select.checked=selected.has(p.id);select.setAttribute('aria-label','בחר '+p.name);
+ select.onchange=()=>{if(select.checked)selected.add(p.id);else selected.delete(p.id);card.classList.toggle('selected',select.checked);selectUI()};
+ const detail=el('div',undefined,'details');detail.append(el('strong',activeTrip?(p.place||p.name):p.trip),el('small',dateLabel(p)),el('small',located(p)?'📍 '+(p.place||'מיקום שמור'):'ללא מיקום'));
+ const edit=btn(located(p)?'📍 שינוי מקום':'📍 הוסף מקום',()=>{selected.clear();selected.add(p.id);startAssignment()},'photo-place');
+ card.append(open,select,detail,edit);
+ (async()=>{try{const blob=await Vault.photoBlob(p,'thumb');if(token!==viewToken||!unlocked)return;if(!blob.size){open.textContent='תצוגה לא זמינה';return}const url=URL.createObjectURL(blob);albumURLs.push(url);img.src=url;img.onerror=()=>{open.textContent='תצוגה לא זמינה'}}catch{if(token===viewToken)open.textContent='התמונה לא נטענה'}})();
+ return card});
+ $('gallery').replaceChildren(...cards);selectUI()
+}
+$('filterTrip').onchange=()=>{if(!$('mapView').hidden){drawMap();fitMap()}};
+$('locationFilter').onchange=()=>{page=0;selected.clear();renderAlbum()};
+$('search').oninput=()=>{page=0;selected.clear();renderAlbum()};
+$('clearArea').onclick=$('resetFilters').onclick=()=>{area=null;page=0;$('locationFilter').value='all';$('search').value='';renderAlbum()};
+$('pagePrev').onclick=()=>{page--;renderAlbum()};$('pageNext').onclick=()=>{page++;renderAlbum()};
+$('selectPage').onclick=()=>{for(const p of filtered().slice(page*pageSize,(page+1)*pageSize))selected.add(p.id);renderAlbum()};
+$('clearSelection').onclick=()=>{selected.clear();renderAlbum()};
+function startAssignment(){if(!selected.size)return;assignMode=true;pin=null;$('filterTrip').value=activeTrip;$('mapCancelAssign').hidden=false;status('mapStatus','לחץ במפה על מקום הצילום של '+fmt(selected.size)+' התמונות שנבחרו.');showView('mapView')}
+$('assign').onclick=startAssignment;
+$('mapCancelAssign').onclick=()=>{cancelAssignment();showView('photosView')};
+$('cancelPin').onclick=()=>{$('pinDialog').close();cancelAssignment();showView('photosView')};
+$('pinDialog').addEventListener('cancel',()=>{cancelAssignment();showView('photosView')});
+$('savePin').onclick=async()=>{if(!pin||busy)return;busy=true;$('savePin').disabled=true;let count=0;try{for(const p of all.filter(p=>selected.has(p.id))){const revised={...p,lat:pin.lat,lon:pin.lon,source:'manual',place:$('placeName').value.trim(),syncVersion:TravelSync.version()};await Vault.saveMeta(revised);Object.assign(p,revised);count++}selected.clear();$('pinDialog').close();cancelAssignment();area=null;refresh();showView('photosView');notify('✓ נשמר מיקום ל־'+fmt(count)+' תמונות');scheduleSync()}catch{status('pinCoordinates','השמירה נעצרה לאחר '+count+' תמונות. בדוק מקום פנוי במכשיר.')}finally{busy=false;$('savePin').disabled=false}};
 function normalizeTitle(n){return n.normalize('NFC').toLowerCase()}
 const imgfile=f=>f.type.startsWith('image/')||/\.(avif|gif|heic|heif|jpe?g|png|tiff?|webp|bmp)$/i.test(f.name);
 const pathOf=f=>f.webkitRelativePath||f.name;
@@ -86,14 +192,21 @@ async function readMetadata(file,side){let p={lat:null,lon:null,date:null,source
 function canvasBlob(canvas){return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Image encoding failed')),'image/jpeg',.86))}
 async function imageCopies(file,original){let url=URL.createObjectURL(file),im=new Image();try{await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=reject;im.src=url});async function resize(max){const ratio=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*ratio));c.height=Math.max(1,Math.round(im.naturalHeight*ratio));const ctx=c.getContext('2d',{alpha:false});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);return canvasBlob(c)}const thumb=await resize(320),media=original?file:await resize(1920);return{media,thumb,unsupported:false}}catch{return{media:file,thumb:new Blob([],{type:'image/jpeg'}),unsupported:true}}finally{URL.revokeObjectURL(url)}}
 async function fingerprint(file){const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('')}
-async function ingest(files,camera=false){if(!unlocked||importing||busy||!files.length)return;let trip=$('trip').value.trim();if(!trip){trip=prompt('איך קוראים לטיול?','')?.trim();if(!trip){status('importStatus','יש להזין שם לטיול.');return}$('trip').value=trip}const images=files.filter(imgfile);if(!images.length){status('importStatus','לא נמצאו תמונות. בחר תמונות וקובצי JSON ביחד.');return}importing=true;stop=false;$('lock').disabled=true;$('stopImport').hidden=false;$('progress').hidden=false;$('progress').max=images.length;$('progress').value=0;for(const id of ['camera','photos','files','folder'])$(id).disabled=true;let count=0,locatedCount=0,skipped=0,failed=0,unsupported=0,live=null;
+async function ingest(files,camera=false){if(!unlocked||importing||busy||!files.length)return;const trip=resolveUploadTrip();if(!trip){status('importStatus','יש לבחור אלבום או להזין שם לאלבום חדש.');return}const images=files.filter(imgfile);if(!images.length){status('importStatus','לא נמצאו תמונות. בחר תמונות וקובצי JSON ביחד.');return}importing=true;stop=false;$('lock').disabled=true;$('closeUpload').disabled=true;for(const id of ['uploadExisting','uploadNew','existingTrip','trip','choosePhotos','chooseCamera','chooseFiles','chooseFolder'])$(id).disabled=true;$('stopImport').hidden=false;$('progress').hidden=false;$('progress').max=images.length;$('progress').value=0;for(const id of ['camera','photos','files','folder'])$(id).disabled=true;let count=0,locatedCount=0,skipped=0,failed=0,unsupported=0,live=null;
  try{if(camera&&confirm('האם צילמת את התמונה ממש עכשיו, במקום שבו אתה נמצא?')){status('importStatus','מקבלים את ה־GPS של מקום הצילום…');try{live=await geo();if(!valid(live.lat,live.lon))live=null}catch{status('importStatus','לא התקבל GPS. אפשר לשייך מיקום ידנית.')}}const sidecar=await loadSidecars(files),existing=new Set(all.filter(p=>p.trip===trip).map(p=>p.hash));for(const [i,file] of images.entries()){if(stop)break;status('importStatus','מייבא '+fmt(i+1)+' מתוך '+fmt(images.length)+' תמונות…');try{let hash=await fingerprint(file);if(existing.has(hash)){skipped++;continue}const m=await readMetadata(file,sidecar(file));if(camera&&live&&!located(m)){m.lat=live.lat;m.lon=live.lon;m.source='live';m.accuracy=live.accuracy;m.date=m.date||new Date().toISOString()}const {media,thumb,unsupported:bad}=await imageCopies(file,$('original').checked);const meta={id:crypto.randomUUID(),name:file.name,trip,hash,...m,place:'',mediaType:media.type||'application/octet-stream',thumbType:thumb.type,unsupported:bad,originalSize:file.size,storedSize:media.size+thumb.size,syncVersion:TravelSync.version()};await Vault.savePhoto(meta,media,thumb);all.push(meta);existing.add(hash);count++;if(located(meta))locatedCount++;if(bad)unsupported++}catch(error){failed++;if(error?.name==='QuotaExceededError'){stop=true;status('storageStatus','אין מספיק מקום באחסון הדפדפן. התמונות שהושלמו נשמרו.')}}finally{$('progress').value=i+1}if(i%15===14)await new Promise(r=>setTimeout(r,0))}}
- finally{importing=false;$('lock').disabled=false;$('stopImport').hidden=true;$('progress').hidden=true;for(const id of ['camera','photos','files','folder'])$(id).disabled=false;$('filterTrip').value='';area=null;page=0;refresh();$('filterTrip').value=trip;refresh();fitMap();status('importStatus','נשמרו '+fmt(count)+' תמונות, '+fmt(locatedCount)+' עם מיקום. '+(skipped?fmt(skipped)+' כפולות דולגו. ':'')+(failed?fmt(failed)+' לא נשמרו. ':'')+(unsupported?fmt(unsupported)+' בפורמט שאינו מוצג בדפדפן. ':'')+(stop?'הייבוא נעצר.':'')+(count>locatedCount?'אפשר לבחור את התמונות ללא מיקום ולשייך אותן למפה.':''));storageInfo();scheduleSync();if(count)showView('photosView',false)}}
+ finally{
+ importing=false;$('lock').disabled=false;$('closeUpload').disabled=false;$('stopImport').hidden=true;$('progress').hidden=true;
+ for(const id of ['camera','photos','files','folder','uploadNew','existingTrip','trip','choosePhotos','chooseCamera','chooseFiles','chooseFolder'])$(id).disabled=false;$('uploadExisting').disabled=!tripNames().length;
+ const message='נוספו '+fmt(count)+' תמונות לאלבום '+trip+' · '+fmt(locatedCount)+' עם מיקום.'+(skipped?' '+fmt(skipped)+' כפולות דולגו.':'')+(failed?' '+fmt(failed)+' לא נשמרו.':'')+(unsupported?' '+fmt(unsupported)+' נשמרו אך אינן ניתנות לתצוגה.':'')+(stop?' הייבוא נעצר.':'');
+ status('importStatus',message);refresh();storageInfo();scheduleSync();
+ if(count||skipped){$('uploadPanel').close();chooseTrip(trip);notify('✓ '+message+(count>locatedCount?' לתמונות ללא מיקום: לחץ על "הוסף מקום".':''))}
+ }}
+
 for(const id of ['camera','photos','files','folder'])$(id).onchange=e=>{let files=[...e.target.files];e.target.value='';ingest(files,id==='camera')};$('stopImport').onclick=()=>{stop=true;status('importStatus','עוצר לאחר התמונה הנוכחית…')};
 function storePrefs(){prefs.syncVersion=TravelSync.version();scheduleSync();prefs.activePlaylist=[...playlist];prefs.seconds=Number($('seconds').value);return Vault.savePrefs(prefs).catch(()=>status('playlistStatus','לא ניתן לשמור את רשימת ההקרנה.'))}
 function renderPlaylists(){const names=tripNames();playlist=playlist.filter(n=>names.includes(n));$('playlistTrips').replaceChildren(...names.map(n=>{const index=playlist.indexOf(n),b=btn((index>=0?(index+1)+'. ':'')+n+' ('+fmt(all.filter(p=>p.trip===n).length)+')',()=>{let i=playlist.indexOf(n);if(i<0)playlist.push(n);else playlist.splice(i,1);renderPlaylists();storePrefs()});b.classList.toggle('active',index>=0);b.setAttribute('aria-pressed',String(index>=0));return b}));$('savedPlaylists').replaceChildren(...(prefs.playlists||[]).map(p=>{let d=el('div');d.append(btn('▶ '+p.name,()=>{playlist=[...p.trips];$('seconds').value=String(p.seconds);renderPlaylists();openPlaylist()}),btn('הסר',()=>{if(confirm('להסיר את המצגת '+p.name+'?')){prefs.playlists=prefs.playlists.filter(x=>x.name!==p.name);storePrefs();renderPlaylists()}}));return d}));$('playPlaylist').disabled=!playlist.length;$('savePlaylist').disabled=!playlist.length;status('playlistStatus',playlist.length?playlist.join(' · '):'בחר לפחות טיול אחד.')}
 $('seconds').onchange=storePrefs;$('savePlaylist').onclick=()=>{const name=$('playlistName').value.trim();if(!name){status('playlistStatus','הזן שם למצגת.');return}prefs.playlists=(prefs.playlists||[]).filter(x=>x.name!==name);prefs.playlists.push({name,trips:[...playlist],seconds:Number($('seconds').value)});storePrefs();renderPlaylists();$('playlistName').value=''};function openPlaylist(){const list=playlist.flatMap(t=>sorted(all.filter(p=>p.trip===t)));openViewer(list,0,true,Number($('seconds').value))}$('playPlaylist').onclick=openPlaylist;$('playSingle').onclick=()=>openViewer(filtered(),0,true,Number($('seconds').value));
-function openViewer(items,index,auto,seconds=5){if(!items.length)return;viewItems=items;viewIndex=index;viewerSeconds=seconds;playing=auto;$('viewer').showModal();renderViewer()}
+function openViewer(items,index,auto,seconds=5){if(!items.length)return;viewItems=items;viewIndex=index;viewerSeconds=auto?seconds:Number($('seconds').value)||5;playing=auto;$('viewer').showModal();renderViewer()}
 async function renderViewer(){clearTimeout(viewerTimer);const p=viewItems[viewIndex];if(!p)return;const token=Symbol();renderViewer.token=token;status('viewerInfo',p.trip+' · '+(p.place||'')+' '+dateLabel(p)+' · '+(viewIndex+1)+'/'+viewItems.length);$('viewerPrev').disabled=viewIndex===0;$('viewerNext').disabled=viewIndex===viewItems.length-1;$('viewerPlay').textContent=playing?'השהה':'▶ הפעל מצגת';$('viewerError').hidden=true;$('viewerImg').hidden=true;try{let blob=await Vault.photoBlob(p,'media');if(renderViewer.token!==token||!$('viewer').open)return;if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=URL.createObjectURL(blob);$('viewerImg').src=viewerURL;$('viewerImg').hidden=false}catch{$('viewerError').hidden=false}if(renderViewer.token===token&&playing&&$('viewer').open)viewerTimer=setTimeout(()=>{if(viewIndex+1<viewItems.length){viewIndex++;renderViewer()}else{playing=false;$('viewerPlay').textContent='▶ מההתחלה'}},viewerSeconds*1000)}
 function stopViewer(){clearTimeout(viewerTimer);playing=false;renderViewer.token=null;viewItems=[];if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=null;$('viewerImg').removeAttribute('src')}
 $('viewerImg').onerror=()=>{$('viewerImg').hidden=true;$('viewerError').hidden=false};$('viewerPrev').onclick=()=>{if(viewIndex>0){viewIndex--;renderViewer()}};$('viewerNext').onclick=()=>{if(viewIndex+1<viewItems.length){viewIndex++;renderViewer()}};$('viewerPlay').onclick=()=>{playing=!playing;if(playing&&viewIndex===viewItems.length-1)viewIndex=0;renderViewer()};$('closeViewer').onclick=()=>{$('viewer').close()};$('viewer').addEventListener('close',stopViewer);
@@ -103,7 +216,7 @@ $('backup').onclick=async()=>{if(busy||importing)return;busy=true;$('lock').disa
 $('restoreNew').onchange=async e=>{let file=e.target.files[0];e.target.value='';if(!file||all.length||syncSecret||busy||syncing)return;const pass=prompt('הזן את סיסמת הגיבוי:');if(!pass)return;busy=true;try{await Vault.restore(file,pass,n=>status('storageStatus','שוחזרו '+fmt(n)+' תמונות…'),true);await Vault.remember();await enterApp();status('storageStatus','הגיבוי שוחזר.')}catch(e){alert('השחזור לא הושלם: '+e.message);location.reload()}finally{busy=false}};
 function syncUI(state=syncSecret?'ready':'off',message){
  const labels={ready:'מחובר',working:'מסנכרן…',ok:'מעודכן',error:'נדרשת בדיקה',paused:'ממתין לחיבור',off:'לא מחובר'};
- $('restoreNewLabel').hidden=!!syncSecret||!!all.length||!!prefs.syncVersion;status('syncBadge',labels[state]);status('syncOverview',syncSecret?'↻ '+labels[state]:'');$('syncOverview').hidden=!syncSecret;$('syncOverview').dataset.state=state;$('syncBadge').dataset.state=state;$('copyPair').hidden=!syncSecret;$('pairForm').hidden=!!syncSecret;
+ $('restoreNewLabel').hidden=!!syncSecret||!!all.length||!!prefs.syncVersion;status('syncBadge',labels[state]);status('syncOverview',syncSecret?'↻ '+labels[state]:'');$('syncOverview').hidden=!syncSecret;$('emptyConnect').hidden=!!syncSecret;$('syncOverview').dataset.state=state;$('syncBadge').dataset.state=state;$('copyPair').hidden=!syncSecret;$('pairForm').hidden=!!syncSecret;
  if(message)status('syncStatus',message);
  else if(syncSecret)status('syncStatus','האלבום מסתנכרן אוטומטית כשהאפליקציה פתוחה ויש חיבור אינטרנט. בחיבור סלולרי מזוהה הוא ממתין.');
 }
@@ -158,6 +271,6 @@ async function runSync(){
  }
  syncUI(skipped?'error':'ok','הועלו '+fmt(sent)+' · התקבלו '+fmt(received)+' · '+fmt(all.length)+' תמונות במכשיר'+(skipped?' · '+fmt(skipped)+' קבצים גדולים נשארו מקומיים.':' · מעודכן.'));
  }catch(e){const reason=networkPause();if(reason)syncUI('paused',reason);else syncUI('error','הסנכרון ינסה שוב. '+e.message+' התמונות שכבר במכשיר לא נמחקו.')}
- finally{syncing=false;if(changed){playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);refresh();if(!$('tripsView').hidden)fitMap()}storageInfo()}
+ finally{syncing=false;if(changed){playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);refresh();if(!$('mapView').hidden)fitMap()}storageInfo()}
 }
 init();
