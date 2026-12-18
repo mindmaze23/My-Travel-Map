@@ -2,7 +2,7 @@
 Private, browser-local photo archive with a public GitHub Pages application.
 
 ## Use
-Open the HTTPS GitHub Pages URL. Choose a unique password on first use. This unlocks the encrypted local archive on that browser; it is not a server account. Data is not synced. Never commit photos, backups, passwords or personal coordinates. Keep original photos outside the app.
+Open the HTTPS GitHub Pages URL. Choose a six-digit PIN or a password (8+ characters) on first use. A six-digit PIN is less resistant to guessing than a longer password, especially if encrypted browser data or a backup is copied. This unlocks the encrypted local archive on that browser; it is not a server account. Data is not synced. Never commit photos, backups, passwords or personal coordinates. Keep original photos outside the app.
 
 - **Capture now:** take a new photo, explicitly confirm that it was taken at the present location, and allow browser geolocation if its EXIF is unavailable.
 - **Import old trips:** choose original files, or a folder containing photos plus extracted Google Takeout JSON sidecars. When the browser receives GPS-free files (notably on Android), use originals transferred to a PC, Google Takeout, or assign a location manually. Current geolocation is never automatically used on an old file.

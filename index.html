@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#143d36">
 <title>הטיולים שלי</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <script defer src="vendor/leaflet.js"></script>
 <script defer src="vendor/exifr.js"></script>
-<script defer src="vault.js?v=3"></script>
-<script defer src="app.js?v=3"></script>
+<script defer src="vault.js?v=4"></script>
+<script defer src="app.js?v=4"></script>
 </head>
 <body>
 <main>
@@ -21,9 +21,10 @@
 <h2 id="loginTitle">פתיחת האלבום</h2>
 <p id="loginHint">התמונות נשמרות בצורתן המוצפנת במכשיר הזה בלבד.</p>
 <form id="loginForm">
-<label for="password">סיסמה לאלבום</label>
+<div id="authModeWrap" hidden><label for="authMode">שיטת כניסה</label><select id="authMode"><option value="pin">קוד בן 6 ספרות</option><option value="password">סיסמה רגילה</option></select></div>
+<label id="passwordLabel" for="password">סיסמה לאלבום</label>
 <input type="password" id="password" autocomplete="current-password" required placeholder="הקלד סיסמה">
-<div id="confirmWrap" hidden><label for="confirmPassword">הקלד שוב</label><input id="confirmPassword" type="password" autocomplete="new-password"></div>
+<div id="confirmWrap" hidden><label id="confirmLabel" for="confirmPassword">הקלד שוב</label><input id="confirmPassword" type="password" autocomplete="new-password"></div>
 <button type="submit" class="primary" id="openVault">כניסה</button>
 </form>
 <p class="status" id="loginStatus" role="status"></p>
