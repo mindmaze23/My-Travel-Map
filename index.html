@@ -6,22 +6,23 @@
 <meta name="theme-color" content="#143d36">
 <title>הטיולים שלי</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <script defer src="vendor/leaflet.js"></script>
 <script defer src="vendor/exifr.js"></script>
-<script defer src="vault.js?v=4"></script>
-<script defer src="app.js?v=4"></script>
+<script defer src="vault.js?v=5"></script>
+<script defer src="sync.js?v=5"></script>
+<script defer src="app.js?v=5"></script>
 </head>
 <body>
 <main>
-<header class="header"><div><h1>הטיולים שלי</h1><p>כל המקומות, כל הזיכרונות.</p></div><button id="lock" class="outline" hidden>נעילה</button></header>
+<header class="header"><div class="brand"><span class="brand-mark" aria-hidden="true">✦</span><div><h1>הטיולים שלי</h1><p>יומן המסעות שלי בעולם</p></div></div><button id="lock" class="outline" hidden>נעילה</button></header>
 <section id="login" class="panel login">
 <h2 id="loginTitle">פתיחת האלבום</h2>
 <p id="loginHint">התמונות נשמרות בצורתן המוצפנת במכשיר הזה בלבד.</p>
 <form id="loginForm">
-<div id="authModeWrap" hidden><label for="authMode">שיטת כניסה</label><select id="authMode"><option value="pin">קוד בן 6 ספרות</option><option value="password">סיסמה רגילה</option></select></div>
+<div id="authModeWrap" hidden><select id="authMode" aria-label="שיטת כניסה"><option value="pin">קוד</option><option value="password">סיסמה</option></select></div>
 <label id="passwordLabel" for="password">סיסמה לאלבום</label>
 <input type="password" id="password" autocomplete="current-password" required placeholder="הקלד סיסמה">
 <div id="confirmWrap" hidden><label id="confirmLabel" for="confirmPassword">הקלד שוב</label><input id="confirmPassword" type="password" autocomplete="new-password"></div>
@@ -32,9 +33,12 @@
 </section>
 <div id="app" hidden>
 <section class="intro">
+<div class="welcome"><h2>לאן מטיילים היום?</h2><p>כל התמונות, המקומות והסיפורים שלך.</p></div>
 <div class="summary"><strong id="total">0</strong> תמונות <span>·</span> <strong id="tripsCount">0</strong> טיולים <span>·</span> <strong id="pinnedCount">0</strong> במפה</div>
-<button id="uploadOpen" class="primary">הוספת תמונות</button>
+<button id="uploadOpen" class="primary">＋ הוספת תמונות</button>
 </section>
+<nav class="navigation" aria-label="ניווט ראשי"><button data-nav="tripsView" class="nav active"><span aria-hidden="true">🗺</span> הטיולים שלי</button><button data-nav="photosView" class="nav"><span aria-hidden="true">▣</span> תמונות</button><button data-nav="showsView" class="nav"><span aria-hidden="true">▶</span> מצגות</button><button data-nav="syncView" class="nav"><span aria-hidden="true">↻</span> סנכרון וגיבוי</button></nav>
+<button id="syncOverview" class="sync-overview" type="button">↻ חיבור לאלבום קיים</button>
 <section class="panel" id="uploadPanel" hidden>
 <div class="head"><h2>הוספת תמונות</h2><button id="closeUpload" class="outline">סגירה</button></div>
 <label for="trip">שם הטיול</label>
@@ -49,23 +53,25 @@
 <p class="hint">ברירת המחדל: עותק לתצוגה עד 1920 פיקסלים, ללא שינוי בתמונות המקוריות. אפשר לבחור תמונות ונתוני Google Takeout מאותה תיקייה.</p>
 <p id="importStatus" class="status" role="status"></p><progress id="progress" hidden value="0"></progress><button id="stopImport" class="outline" hidden>עצירת ייבוא</button>
 </section>
-<section class="panel">
-<div class="head"><h2>הטיולים על המפה</h2><button class="outline" id="locate">המיקום שלי עכשיו</button></div>
+<section id="tripsView" class="view">
+<section class="panel trip-panel"><div class="head"><h2>האלבומים שלי</h2><button id="allTrips" class="outline">כל התמונות</button></div><div id="tripCards" class="trip-cards"></div></section>
+<section class="panel map-panel">
+<div class="head"><h2>מפת המסעות</h2><button class="outline" id="locate">המיקום שלי עכשיו</button></div>
 <p id="locateStatus" class="status" role="status"></p>
 <div class="row"><label for="filterTrip">טיול</label><select id="filterTrip"><option value="">כל הטיולים</option></select><button id="fit" class="outline">כל הנקודות</button></div>
 <div id="map" aria-label="מפה אינטראקטיבית של מקומות צילום"></div>
 <p id="mapStatus" class="status" role="status">לחץ על נקודה במפה להצגת התמונות באזור.</p>
 <div class="row"><label class="check"><input type="checkbox" id="detailMap"> מפת רחובות באינטרנט</label><small>טעינת רקע ממפות OpenStreetMap שולחת לאותו שירות את אזורי המפה המוצגים.</small></div>
-</section>
-<section class="panel">
+</section></section>
+<section class="panel view" id="photosView" hidden>
 <div class="head"><h2>אלבום התמונות</h2><button id="playSingle" class="primary">▶ מצגת</button></div>
-<div class="row filters"><select id="locationFilter" aria-label="סינון מיקום"><option value="all">כל התמונות</option><option value="located">עם מיקום</option><option value="missing">בלי מיקום</option></select><input id="search" placeholder="חיפוש בשם, מקום או תאריך" aria-label="חיפוש תמונות"><button id="selectPage" class="outline">בחר דף</button></div>
+<div class="row filters"><select id="albumTrip" aria-label="בחירת טיול"><option value="">כל הטיולים</option></select><select id="locationFilter" aria-label="סינון מיקום"><option value="all">כל התמונות</option><option value="located">עם מיקום</option><option value="missing">בלי מיקום</option></select><input id="search" placeholder="חיפוש בשם, מקום או תאריך" aria-label="חיפוש תמונות"><button id="selectPage" class="outline">בחר דף</button></div>
 <div id="selectionBar" class="selection" hidden><span id="selectedCount"></span><button id="assign" class="primary">שייך למקום במפה</button><button id="clearSelection" class="outline">בטל בחירה</button></div>
 <p id="albumStatus" class="status"></p><button id="clearArea" class="outline" hidden>הצג שוב את כל האזור</button>
 <div id="gallery" class="gallery"></div>
 <div class="pager"><button id="pagePrev" class="outline">הקודם</button><span id="pageInfo"></span><button id="pageNext" class="outline">הבא</button></div>
 </section>
-<section class="panel">
+<section class="panel view" id="showsView" hidden>
 <h2>המצגות שלי</h2><p class="hint">בחר טיולים לפי סדר ההקרנה.</p>
 <div id="playlistTrips" class="trips"></div>
 <div class="row"><label for="seconds">משך לתמונה</label><select id="seconds"><option value="3">3 שניות</option><option value="5" selected>5 שניות</option><option value="10">10 שניות</option><option value="20">20 שניות</option></select></div>
@@ -73,9 +79,10 @@
 <div id="savedPlaylists" class="saved"></div>
 <p id="playlistStatus" class="status"></p>
 </section>
-<section class="panel backup">
-<h2>שמירה וגיבוי</h2><p>האלבום פרטי ומוצפן במכשיר. הוא לא מסתנכרן אוטומטית לטלפון אחר. אל תמחק נתוני אתר ואל תשתמש בגלישה פרטית.</p>
-<div class="row"><button id="backup" class="outline">ייצוא גיבוי מוצפן</button><button id="persist" class="outline">בקשת שמירה קבועה</button></div><p id="storageStatus" class="status" role="status"></p>
+<section class="panel backup view" id="syncView" hidden>
+<div class="sync-box"><div class="head"><h2>↻ סנכרון האלבום</h2><span id="syncBadge" class="sync-badge">לא מחובר</span></div><p id="syncStatus" role="status">חבר פעם אחת את הטלפון והמחשב לאלבום הפרטי שלך.</p><div class="row"><button id="syncNow" class="primary" hidden>↻ סנכרן עכשיו</button><button id="copyPair" class="outline" hidden>העתק קישור למכשיר נוסף</button></div><div id="pairForm"><label for="pairInput">קישור החיבור הפרטי</label><input id="pairInput" type="password" placeholder="הדבק כאן את קישור החיבור"><button id="pairButton" class="primary">חבר אלבום קיים</button></div><p class="hint">התמונות מוצפנות לפני השליחה. הקישור הפרטי מעניק גישה לאלבום — אין לשתף אותו עם זרים.</p></div>
+<h2>שמירה וגיבוי</h2><p>התמונות נשמרות במכשיר גם בלי אינטרנט. אל תמחק נתוני אתר ואל תשתמש בגלישה פרטית.</p>
+<div class="row"><button id="backup" class="outline">ייצוא גיבוי מוצפן</button><button id="persist" class="outline">בקשת שמירה קבועה</button><label id="restoreNewLabel" for="restoreNew" class="outline filebutton" hidden>שחזור מגיבוי</label><input id="restoreNew" class="file-input" type="file" accept=".travelbackup"></div><p id="storageStatus" class="status" role="status"></p>
 </section>
 </div>
 </main>
