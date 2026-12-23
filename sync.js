@@ -5,7 +5,8 @@ const TravelSync=(()=>{
  const enc=new TextEncoder(),dec=new TextDecoder();
  const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
  const digest=s=>crypto.subtle.digest('SHA-256',enc.encode(s));
- const version=()=>String(Date.now()).padStart(13,'0')+'-'+hex(crypto.getRandomValues(new Uint8Array(8)));
+ let lastTime=0;
+ const version=(after='')=>{lastTime=Math.max(Date.now(),lastTime+1,(Number(String(after).slice(0,13))||0)+1);return String(lastTime).padStart(13,'0')+'-'+hex(crypto.getRandomValues(new Uint8Array(8)))};
  const prefsId='00000000-0000-4000-8000-000000000001';
  const validSecret=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
  async function client(secret){
@@ -33,3 +34,4 @@ const TravelSync=(()=>{
  }
  return {client,validSecret,version,prefsId};
 })();
+

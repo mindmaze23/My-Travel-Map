@@ -1,1 +1,2 @@
-{"name":"הטיולים שלי","short_name":"הטיולים","lang":"he","dir":"rtl","start_url":"./","scope":"./","display":"standalone","background_color":"#eef2ef","theme_color":"#143d36","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
+{"name":"הטיולים שלי","short_name":"הטיולים","lang":"he","dir":"rtl","start_url":"./","scope":"./","display":"standalone","background_color":"#eef2ef","theme_color":"#143d36","icons":[{"src":"album-icon.png","sizes":"512x512","type":"image/png","purpose":"any"}]}
+

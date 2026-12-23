@@ -96,3 +96,13 @@ h2{font-size:1.65rem;font-weight:850;margin:0 0 12px}h3{font-size:1.17rem;font-w
 
 /* Mobile viewport containment */
 @media(max-width:800px){main,.panel,.header,.brand,.overview,.navigation,.album-head,.album-actions,.trip-card,.photo,.photo-filter,.selection,.row,.head{min-width:0;max-width:100%}.brand{flex:1 1 180px}.brand>div{min-width:0}.header h1,.header p,.album-head h2,.trip-copy,.status{overflow-wrap:anywhere}.navigation,.gallery,.trip-cards,.album-actions,.photo-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.navigation{grid-template-columns:repeat(4,minmax(0,1fr))}.album-actions button,.photo-filter>*{min-width:0;max-width:100%;white-space:normal}.overview .primary,.row>*,.selection>*{max-width:100%;min-width:0}.destination-modes{grid-template-columns:repeat(2,minmax(0,1fr))}dialog{max-width:calc(100% - 16px)}img{max-width:100%}}
+
+
+.danger{background:#fff5f3;color:#a02525;border:1px solid #c68a80}
+#moveDialog,#locationDialog,#shareDialog{max-width:520px;width:calc(100% - 24px)}
+#moveTarget,#moveNew{display:block;width:100%;margin:8px 0}
+#locationCoords{font-variant-numeric:tabular-nums;text-align:center;overflow-wrap:anywhere}
+#trashList>div{width:100%;flex-wrap:wrap;justify-content:space-between}
+#viewer .stage{min-width:0;grid-template-columns:minmax(0,1fr)}
+@media(max-width:900px){.photo-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.photo-filter label{display:none}.photo-filter input,.photo-filter button{grid-column:1/-1}.navigation{grid-template-columns:repeat(4,minmax(0,1fr))}.nav,.trip-actions button,.album-actions button,.saved>*{min-width:0;overflow-wrap:anywhere}.header .brand-mark{flex:none}.album-actions{min-width:0}.album-actions button{white-space:normal}.panel{min-width:0}.sync-box{min-width:0}#viewer .stage{height:min(56dvh,650px)}}
+@media(max-width:800px){.trip-actions{grid-template-columns:minmax(0,1fr)}.overview .summary{min-width:0;flex-wrap:wrap}.header h1{overflow-wrap:normal}.saved>div{max-width:100%;flex-wrap:wrap}.viewerControls button{min-width:0;max-width:100%;flex:1 1 100px}.album-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
