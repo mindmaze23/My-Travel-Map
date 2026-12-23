@@ -8,7 +8,7 @@ const valid=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=90&&Math
 const located=p=>valid(p.lat,p.lon);
 const dateLabel=p=>p.date&&Number.isFinite(Date.parse(p.date))?new Date(p.date).toLocaleString('he-IL',{dateStyle:'medium',timeStyle:'short'}):'תאריך לא ידוע';
 const sources={exif:'GPS מקורי',takeout:'Google Takeout',live:'GPS בזמן הצילום',manual:'שיוך ידני',library:'מיקום מאלבום Google'};
-let all=[],deleted=[],prefs={playlists:[]},selected=new Set(),area=null,page=0,importing=false,stop=false,busy=false,unlocked=false,restoring=null,viewToken=0,pin=null,assignMode=false,albumURLs=[],viewerURL=null,viewItems=[],viewIndex=0,viewerTimer=null,playing=false,viewerSeconds=5,playlist=[],map,markerLayer,liveMarker,tileLayer,worldLayer;
+let all=[],deleted=[],voices=[],prefs={playlists:[]},selected=new Set(),area=null,page=0,importing=false,stop=false,busy=false,unlocked=false,restoring=null,viewToken=0,pin=null,assignMode=false,albumURLs=[],viewerURL=null,viewItems=[],viewIndex=0,viewerTimer=null,playing=false,viewerSeconds=5,playlist=[],map,markerLayer,liveMarker,tileLayer,worldLayer;
 const pageSize=40;
 let activeTrip='',uploadMode='new',noticeTimer=null;
 let pairPending=new URLSearchParams(location.hash.slice(1)).get('pair'),syncSecret=null,syncing=false,syncTimer=null,tripURLs=[],tripToken=0;
@@ -21,7 +21,7 @@ function showView(id,scroll=true){
  if(id==='mapView'&&map)requestAnimationFrame(()=>{map.invalidateSize();drawMap();fitMap()});
  if(id==='photosView')renderAlbum();
  if(id==='tripsView')renderTripCards();
- if(id==='syncView')renderTrash();
+ if(id==='syncView'){renderTrash();renderOrphanVoices()}
  if(scroll)window.scrollTo({top:0,behavior:'auto'});
 }
 function cancelAssignment(){assignMode=false;pin=null;$('mapCancelAssign').hidden=true;status('mapStatus','לחץ על סימון במפה כדי לפתוח תמונות מהמקום.')}
@@ -44,7 +44,7 @@ function renderTripCards(){
  copy.append(el('strong',name),el('span',fmt(photos.length)+' תמונות'+(year?' · '+year:''),'trip-meta'));
  b.setAttribute('aria-label','פתח אלבום '+name);b.append(placeholder,copy);
  const actions=el('div',undefined,'trip-actions');actions.append(btn('＋ הוסף תמונות',()=>openUpload(name),'outline'),btn('▶ מצגת',()=>openViewer(sorted(photos),0,true,Number($('seconds').value)),'outline'));
- actions.append(btn('שתף טיול',()=>prepareShare(photos,name)),btn('מחק טיול',()=>deletePhotos(photos,name),'danger'));card.append(b,actions);cards.push(card);
+ actions.append(btn(voiceLabel('album',name),()=>openVoice('album',name,name),'voice-button'));actions.append(btn('שתף טיול',()=>prepareShare(photos,name)),btn('מחק טיול',()=>deletePhotos(photos,name),'danger'));card.append(b,actions);cards.push(card);
  const cover=photos.find(p=>!p.unsupported);if(cover)(async()=>{try{const blob=await Vault.photoBlob(cover,'thumb');if(token!==tripToken||!blob.size)return;const img=el('img');img.alt='';const url=URL.createObjectURL(blob);tripURLs.push(url);img.src=url;placeholder.replaceWith(img)}catch{}})()
  }
  $('tripCards').replaceChildren(...cards);$('emptyTrips').hidden=cards.length>0;$('tripHint').hidden=!cards.length;$('emptyConnect').hidden=!!syncSecret;
@@ -65,7 +65,7 @@ async function init(){
 async function lockUI(){
  unlocked=false;shareToken++;shareFiles=[];for(const id of ['shareDialog','moveDialog','locationDialog'])if($(id).open)$(id).close();viewToken++;stopViewer();if($('viewer').open)$('viewer').close();if($('pinDialog').open)$('pinDialog').close();
  for(const url of albumURLs)URL.revokeObjectURL(url);albumURLs=[];if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=null;
- all=[];deleted=[];syncSecret=null;clearTimeout(syncTimer);tripToken++;for(const url of tripURLs)URL.revokeObjectURL(url);tripURLs=[];$('tripCards').replaceChildren();$('trashList').replaceChildren();$('settingsOpen').hidden=true;selected.clear();area=null;playlist=[];prefs={playlists:[]};if(markerLayer)markerLayer.clearLayers();if(liveMarker){liveMarker.remove();liveMarker=null}if(tileLayer&&map)map.removeLayer(tileLayer);if(map)map.setView([15,10],2);
+ all=[];deleted=[];voices=[];syncSecret=null;clearTimeout(syncTimer);tripToken++;for(const url of tripURLs)URL.revokeObjectURL(url);tripURLs=[];$('tripCards').replaceChildren();$('trashList').replaceChildren();$('settingsOpen').hidden=true;selected.clear();area=null;playlist=[];prefs={playlists:[]};if(markerLayer)markerLayer.clearLayers();if(liveMarker){liveMarker.remove();liveMarker=null}if(tileLayer&&map)map.removeLayer(tileLayer);if(map)map.setView([15,10],2);
  $('detailMap').checked=false;$('mapStatus').textContent='לחץ על נקודה במפה להצגת התמונות באזור.';$('locateStatus').textContent='';$('gallery').replaceChildren();$('playlistTrips').replaceChildren();$('savedPlaylists').replaceChildren();$('filterTrip').replaceChildren(new Option('כל הטיולים',''));$('tripNames').replaceChildren();$('trip').value='';$('search').value='';$('playlistName').value='';$('viewerInfo').textContent='';$('viewerImg').removeAttribute('src');$('importStatus').textContent='';$('storageStatus').textContent='';$('total').textContent='0';$('pinnedCount').textContent='0';$('tripsCount').textContent='0';
  Vault.lock();$('app').hidden=true;$('lock').hidden=true;$('login').hidden=false;$('password').value='';$('confirmPassword').value='';if($('uploadPanel').open)$('uploadPanel').close();restoring=null;
  const cfg=await Vault.config();const exists=!!cfg;
@@ -81,7 +81,7 @@ $('loginForm').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;$(
  try{if(restoring)await Vault.restore(restoring,pass,n=>status('loginStatus','שוחזרו '+fmt(n)+' תמונות…'));else if(await Vault.config())await Vault.unlock(pass);else{const mode=$('authMode').value; if(mode==='pin'&&!/^\d{6}$/.test(pass))throw Error('יש להקליד בדיוק 6 ספרות');if(mode==='password'&&pass.length<8)throw Error('בחר סיסמה של 8 תווים לפחות');if(pass!==$('confirmPassword').value)throw Error('הקוד או הסיסמה אינם זהים');await Vault.create(pass,mode)}await Vault.remember();await enterApp();
  }catch(e){Vault.lock();status('loginStatus',e.message==='Wrong password'?'סיסמה שגויה. נסה שוב.':('לא ניתן לפתוח: '+e.message))}finally{pass='';busy=false;$('openVault').disabled=false}};
 async function enterApp(){
- const records=await Vault.loadMeta();all=records.filter(p=>!p.deletedAt);deleted=records.filter(p=>p.deletedAt);prefs={playlists:[],...(await Vault.getPrefs())};playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);unlocked=true;$('password').value='';$('confirmPassword').value='';$('login').hidden=true;$('app').hidden=false;$('lock').hidden=true;$('settingsOpen').hidden=false;initMap();activeTrip='';area=null;selected.clear();page=0;syncSecret=await Vault.getSyncSecret();showView('tripsView',false);refresh();storageInfo();syncUI();renderTripCards();
+ const records=await Vault.loadMeta();all=[];deleted=[];voices=[];replaceRecords(records);prefs={playlists:[],...(await Vault.getPrefs())};playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);unlocked=true;$('password').value='';$('confirmPassword').value='';$('login').hidden=true;$('app').hidden=false;$('lock').hidden=true;$('settingsOpen').hidden=false;initMap();activeTrip='';area=null;selected.clear();page=0;syncSecret=await Vault.getSyncSecret();showView('tripsView',false);refresh();storageInfo();syncUI();renderTripCards();
  if(pairPending){const key=pairPending;pairPending=null;await connectSync(key)}else if(syncSecret)scheduleSync(100);
 }
 async function logout(){if(importing||busy||syncing){notify('המתן לסיום הפעולה או הסנכרון');return}busy=true;try{const recovery=await Vault.getRecovery();if(!confirm(recovery?'לפני יציאה, שמור את קוד הכניסה הבא במקום בטוח: '+recovery+'\nלצאת מהאלבום?':'לצאת מהאלבום? התמונות יישארו במכשיר.'))return;await Vault.forget();await lockUI()}catch{notify('היציאה לא הושלמה')}finally{busy=false}}
@@ -136,12 +136,12 @@ function fitMap(){const pts=mapPhotos().filter(located).map(p=>[p.lat,p.lon]);if
 $('fit').onclick=()=>{fitMap()};
 $('locate').onclick=async()=>{if(!unlocked)return;$('locate').disabled=true;status('locateStatus','ממתינים למיקום…');try{let p=await geo();if(!unlocked)return;if(liveMarker)liveMarker.remove();liveMarker=L.circleMarker([p.lat,p.lon],{radius:10,color:'white',weight:3,fillColor:'#0875cf',fillOpacity:1}).addTo(map).bindTooltip('המיקום שלי');map.setView([p.lat,p.lon],10);status('locateStatus','המיקום התקבל, דיוק משוער '+Math.round(p.accuracy)+' מטר.')}catch{if(unlocked)status('locateStatus','לא התקבל מיקום. ודא שהרשאת מיקום ניתנה.')}finally{$('locate').disabled=false}};
 function refresh(){
- $('restoreNewLabel').hidden=!!syncSecret||!!(all.length+deleted.length)||!!prefs.syncVersion;
+ $('restoreNewLabel').hidden=!!syncSecret||!!(all.length+deleted.length+voices.length)||!!prefs.syncVersion;
  const t=$('filterTrip').value,names=tripNames();if(activeTrip&&!names.includes(activeTrip))activeTrip='';
  $('filterTrip').replaceChildren(new Option('כל הטיולים',''),...names.map(n=>new Option(n,n)));$('filterTrip').value=names.includes(t)?t:'';
  $('albumTrip').replaceChildren(new Option('כל הטיולים',''),...names.map(n=>new Option(n,n)));$('albumTrip').value=activeTrip;
  status('total',fmt(all.length));status('tripsCount',fmt(names.length));status('pinnedCount',fmt(all.filter(located).length));
- drawMap();renderAlbum();renderPlaylists();renderTripCards();renderTrash()
+ drawMap();renderAlbum();renderPlaylists();renderTripCards();renderTrash();renderOrphanVoices();if($('viewer').open&&viewItems[viewIndex])$('viewerVoice').textContent=voiceLabel('photo',viewItems[viewIndex].id)
 }
 function filtered(){const q=$('search').value.trim().toLocaleLowerCase('he'),f=$('locationFilter').value;return sorted(albumPhotos().filter(p=>(!area||area.has(p.id))&&(f==='all'||(f==='located'?located(p):!located(p)))&&(!q||[p.trip,p.name,p.place,p.date,dateLabel(p)].some(s=>String(s||'').toLocaleLowerCase('he').includes(q)))))}
 function selectUI(){for(const id of selected)if(!all.some(p=>p.id===id))selected.delete(id);status('selectedCount',fmt(selected.size)+' תמונות נבחרו');$('selectionBar').hidden=selected.size===0;if(!selected.size)assignMode=false}
@@ -149,6 +149,7 @@ function renderAlbum(){
  if($('photosView').hidden)return;
  const token=++viewToken;for(const url of albumURLs)URL.revokeObjectURL(url);albumURLs=[];
  const list=filtered(),pages=Math.max(1,Math.ceil(list.length/pageSize));page=Math.min(page,pages-1);const entries=list.slice(page*pageSize,(page+1)*pageSize);
+ $('albumVoice').hidden=!activeTrip;$('albumVoice').textContent=voiceLabel('album',activeTrip);
  status('albumTitle',area?'תמונות מהמקום הנבחר':activeTrip||'כל התמונות');
  status('albumStatus',fmt(list.length)+' תמונות'+(list.length?' · '+fmt(list.filter(located).length)+' עם מיקום':''));
  $('addToAlbum').textContent=activeTrip?'＋ הוסף לאלבום':'＋ הוספת תמונות';
@@ -209,16 +210,16 @@ function storePrefs(){prefs.syncVersion=TravelSync.version(prefs.syncVersion);sc
 function renderPlaylists(){const names=tripNames();playlist=playlist.filter(n=>names.includes(n));$('playlistTrips').replaceChildren(...names.map(n=>{const index=playlist.indexOf(n),b=btn((index>=0?(index+1)+'. ':'')+n+' ('+fmt(all.filter(p=>p.trip===n).length)+')',()=>{if(!canEdit())return;let i=playlist.indexOf(n);if(i<0)playlist.push(n);else playlist.splice(i,1);renderPlaylists();storePrefs()});b.classList.toggle('active',index>=0);b.setAttribute('aria-pressed',String(index>=0));return b}));$('savedPlaylists').replaceChildren(...(prefs.playlists||[]).map(p=>{let d=el('div');d.append(btn('▶ '+p.name,()=>{playlist=[...p.trips];$('seconds').value=String(p.seconds);renderPlaylists();openPlaylist()}),btn('שתף מצגת',()=>prepareShare(p.trips.flatMap(t=>sorted(all.filter(x=>x.trip===t))),p.name,p.seconds)),btn('הסר',()=>{if(!canEdit())return;if(confirm('להסיר את המצגת '+p.name+'?')){prefs.playlists=prefs.playlists.filter(x=>x.name!==p.name);storePrefs();renderPlaylists()}}));return d}));$('playPlaylist').disabled=$('sharePlaylist').disabled=!playlist.length;$('savePlaylist').disabled=!playlist.length;status('playlistStatus',playlist.length?playlist.join(' · '):'בחר לפחות טיול אחד.')}
 $('seconds').onchange=storePrefs;$('savePlaylist').onclick=()=>{if(!canEdit())return;const name=$('playlistName').value.trim();if(!name){status('playlistStatus','הזן שם למצגת.');return}prefs.playlists=(prefs.playlists||[]).filter(x=>x.name!==name);prefs.playlists.push({name,trips:[...playlist],seconds:Number($('seconds').value)});storePrefs();renderPlaylists();$('playlistName').value=''};function openPlaylist(){const list=playlist.flatMap(t=>sorted(all.filter(p=>p.trip===t)));openViewer(list,0,true,Number($('seconds').value))}$('playPlaylist').onclick=openPlaylist;$('playSingle').onclick=()=>openViewer(filtered(),0,true,Number($('seconds').value));
 function openViewer(items,index,auto,seconds=5){if(!items.length)return;viewItems=items;viewIndex=index;viewerSeconds=auto?seconds:Number($('seconds').value)||5;playing=auto;$('viewer').showModal();renderViewer()}
-async function renderViewer(){clearTimeout(viewerTimer);const p=viewItems[viewIndex];if(!p)return;const token=Symbol();renderViewer.token=token;status('viewerInfo',p.trip+' · '+(p.place||'')+' '+dateLabel(p)+' · '+(viewIndex+1)+'/'+viewItems.length);$('viewerPrev').disabled=viewIndex===0;$('viewerNext').disabled=viewIndex===viewItems.length-1;$('viewerPlay').textContent=playing?'השהה':'▶ הפעל מצגת';$('viewerError').hidden=true;$('viewerImg').hidden=true;try{let blob=await Vault.photoBlob(p,'media');if(renderViewer.token!==token||!$('viewer').open)return;if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=URL.createObjectURL(blob);$('viewerImg').src=viewerURL;$('viewerImg').hidden=false}catch{$('viewerError').hidden=false}if(renderViewer.token===token&&playing&&$('viewer').open)viewerTimer=setTimeout(()=>{if(viewIndex+1<viewItems.length){viewIndex++;renderViewer()}else{playing=false;$('viewerPlay').textContent='▶ מההתחלה'}},viewerSeconds*1000)}
+async function renderViewer(){clearTimeout(viewerTimer);const p=viewItems[viewIndex];if(!p)return;$('viewerVoice').textContent=voiceLabel('photo',p.id);const token=Symbol();renderViewer.token=token;status('viewerInfo',p.trip+' · '+(p.place||'')+' '+dateLabel(p)+' · '+(viewIndex+1)+'/'+viewItems.length);$('viewerPrev').disabled=viewIndex===0;$('viewerNext').disabled=viewIndex===viewItems.length-1;$('viewerPlay').textContent=playing?'השהה':'▶ הפעל מצגת';$('viewerError').hidden=true;$('viewerImg').hidden=true;try{let blob=await Vault.photoBlob(p,'media');if(renderViewer.token!==token||!$('viewer').open)return;if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=URL.createObjectURL(blob);$('viewerImg').src=viewerURL;$('viewerImg').hidden=false}catch{$('viewerError').hidden=false}if(renderViewer.token===token&&playing&&$('viewer').open)viewerTimer=setTimeout(()=>{if(viewIndex+1<viewItems.length){viewIndex++;renderViewer()}else{playing=false;$('viewerPlay').textContent='▶ מההתחלה'}},viewerSeconds*1000)}
 function stopViewer(){clearTimeout(viewerTimer);playing=false;renderViewer.token=null;viewItems=[];if(viewerURL)URL.revokeObjectURL(viewerURL);viewerURL=null;$('viewerImg').removeAttribute('src')}
 $('viewerImg').onerror=()=>{$('viewerImg').hidden=true;$('viewerError').hidden=false};$('viewerPrev').onclick=()=>{if(viewIndex>0){viewIndex--;renderViewer()}};$('viewerNext').onclick=()=>{if(viewIndex+1<viewItems.length){viewIndex++;renderViewer()}};$('viewerPlay').onclick=()=>{playing=!playing;if(playing&&viewIndex===viewItems.length-1)viewIndex=0;renderViewer()};$('closeViewer').onclick=()=>{$('viewer').close()};$('viewer').addEventListener('close',stopViewer);
 async function storageInfo(){try{const e=await navigator.storage.estimate();status('storageStatus','נפח משוער באתר: '+(e.usage/1024**2).toFixed(0)+' MB מתוך '+(e.quota/1024**3).toFixed(1)+' GB זמינים לפי הדפדפן.')}catch{status('storageStatus','לא ניתן לחשב נפח אחסון. גבה את האלבום בקביעות.')}}
 $('persist').onclick=async()=>{try{const ok=await navigator.storage.persist();status('storageStatus',ok?'הדפדפן העניק שמירה קבועה. מומלץ בכל זאת לגבות.':'הדפדפן לא העניק שמירה קבועה. חשוב לייצא גיבוי.')}catch{status('storageStatus','הדפדפן לא תומך בבקשת שמירה זו.')}};
-$('backup').onclick=async()=>{if(busy||importing||syncing)return;busy=true;$('lock').disabled=true;$('backup').disabled=true;const recovery=await Vault.getRecovery();if(recovery&&!confirm('קוד השחזור של הגיבוי: '+recovery+'\nשמור אותו במקום בטוח. להמשיך לייצוא?')){busy=false;$('lock').disabled=false;$('backup').disabled=false;return}const name='my-travels-'+new Date().toISOString().slice(0,10)+'.travelbackup';let writer=null;try{if(window.showSaveFilePicker){const handle=await showSaveFilePicker({suggestedName:name,types:[{description:'גיבוי אלבום מוצפן',accept:{'application/octet-stream':['.travelbackup']}}]});writer=await handle.createWritable();let n=0;for await(const line of Vault.backupLines()){await writer.write(line);if(++n%30===0)status('storageStatus','כותב גיבוי מוצפן…')}await writer.close();writer=null;status('storageStatus','הגיבוי נשמר. שמור את הקובץ ואת הסיסמה.')}else{const size=[...all,...deleted].reduce((a,p)=>a+(p.storedSize||0),0);if(size>100*1024**2)throw Error('לגיבוי גדול השתמש ב־Chrome או Edge במחשב.');let parts=[];for await(const line of Vault.backupLines())parts.push(line);let url=URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}));let a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);status('storageStatus','הגיבוי הוכן להורדה. בדוק שהוא נשמר במכשיר.')}}catch(e){if(writer)await writer.abort().catch(()=>{});status('storageStatus',e.name==='AbortError'?'הגיבוי בוטל.':'לא ניתן לגבות: '+e.message)}finally{busy=false;$('lock').disabled=false;$('backup').disabled=false}};
-$('restoreNew').onchange=async e=>{let file=e.target.files[0];e.target.value='';if(!file||all.length||deleted.length||syncSecret||busy||syncing)return;const pass=prompt('הזן את סיסמת הגיבוי:');if(!pass)return;busy=true;try{await Vault.restore(file,pass,n=>status('storageStatus','שוחזרו '+fmt(n)+' תמונות…'),true);await Vault.remember();await enterApp();status('storageStatus','הגיבוי שוחזר.')}catch(e){alert('השחזור לא הושלם: '+e.message);location.reload()}finally{busy=false}};
+$('backup').onclick=async()=>{if(busy||importing||syncing)return;busy=true;$('lock').disabled=true;$('backup').disabled=true;const recovery=await Vault.getRecovery();if(recovery&&!confirm('קוד השחזור של הגיבוי: '+recovery+'\nשמור אותו במקום בטוח. להמשיך לייצוא?')){busy=false;$('lock').disabled=false;$('backup').disabled=false;return}const name='my-travels-'+new Date().toISOString().slice(0,10)+'.travelbackup';let writer=null;try{if(window.showSaveFilePicker){const handle=await showSaveFilePicker({suggestedName:name,types:[{description:'גיבוי אלבום מוצפן',accept:{'application/octet-stream':['.travelbackup']}}]});writer=await handle.createWritable();let n=0;for await(const line of Vault.backupLines()){await writer.write(line);if(++n%30===0)status('storageStatus','כותב גיבוי מוצפן…')}await writer.close();writer=null;status('storageStatus','הגיבוי נשמר. שמור את הקובץ ואת הסיסמה.')}else{const size=[...all,...deleted,...voices].reduce((a,p)=>a+(p.storedSize||0),0);if(size>100*1024**2)throw Error('לגיבוי גדול השתמש ב־Chrome או Edge במחשב.');let parts=[];for await(const line of Vault.backupLines())parts.push(line);let url=URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}));let a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);status('storageStatus','הגיבוי הוכן להורדה. בדוק שהוא נשמר במכשיר.')}}catch(e){if(writer)await writer.abort().catch(()=>{});status('storageStatus',e.name==='AbortError'?'הגיבוי בוטל.':'לא ניתן לגבות: '+e.message)}finally{busy=false;$('lock').disabled=false;$('backup').disabled=false}};
+$('restoreNew').onchange=async e=>{let file=e.target.files[0];e.target.value='';if(!file||all.length||deleted.length||voices.length||syncSecret||busy||syncing)return;const pass=prompt('הזן את סיסמת הגיבוי:');if(!pass)return;busy=true;try{await Vault.restore(file,pass,n=>status('storageStatus','שוחזרו '+fmt(n)+' תמונות…'),true);await Vault.remember();await enterApp();status('storageStatus','הגיבוי שוחזר.')}catch(e){alert('השחזור לא הושלם: '+e.message);location.reload()}finally{busy=false}};
 function syncUI(state=syncSecret?'ready':'off',message){
  const labels={ready:'מחובר',working:'מסנכרן…',ok:'מעודכן',error:'נדרשת בדיקה',paused:'ממתין לחיבור',off:'לא מחובר'};
- $('restoreNewLabel').hidden=!!syncSecret||!!(all.length+deleted.length)||!!prefs.syncVersion;status('syncBadge',labels[state]);status('syncOverview',syncSecret?'↻ '+labels[state]:'');$('syncOverview').hidden=!syncSecret;$('emptyConnect').hidden=!!syncSecret;$('syncOverview').dataset.state=state;$('syncBadge').dataset.state=state;$('copyPair').hidden=!syncSecret;$('pairForm').hidden=!!syncSecret;
+ $('restoreNewLabel').hidden=!!syncSecret||!!(all.length+deleted.length+voices.length)||!!prefs.syncVersion;status('syncBadge',labels[state]);status('syncOverview',syncSecret?'↻ '+labels[state]:'');$('syncOverview').hidden=!syncSecret;$('emptyConnect').hidden=!!syncSecret;$('syncOverview').dataset.state=state;$('syncBadge').dataset.state=state;$('copyPair').hidden=!syncSecret;$('pairForm').hidden=!!syncSecret;
  if(message)status('syncStatus',message);
  else if(syncSecret)status('syncStatus','האלבום מסתנכרן אוטומטית כשהאפליקציה פתוחה ויש חיבור אינטרנט. בחיבור סלולרי מזוהה הוא ממתין.');
 }
@@ -249,9 +250,9 @@ async function runSync(){
  if(!syncSecret||!unlocked||syncing)return;
  if(importing||busy){scheduleSync(3000);return}
  const pause=networkPause();if(pause){syncUI('paused',pause);return}
- syncing=true;syncUI('working','בודק תמונות חדשות…');let sent=0,received=0,skipped=0,changed=false;
+ syncing=true;syncUI('working','בודק תמונות והקלטות…');let sent=0,received=0,skipped=0,changed=false;
  try{
- const client=await TravelSync.client(syncSecret),remote=await client.list(),local=new Map([...all,...deleted].map(p=>[p.id,p])),remoteMap=new Map(remote.map(p=>[p.id,p]));
+ const client=await TravelSync.client(syncSecret),remote=await client.list(),local=new Map([...all,...deleted,...voices].map(p=>[p.id,p])),remoteMap=new Map(remote.map(p=>[p.id,p]));
  const rp=remoteMap.get(TravelSync.prefsId),lv=prefs.syncVersion||'';
  if(rp&&rp.version>lv){try{requireNetwork();const packet=await client.get(rp);if((prefs.syncVersion||'')<rp.version){const localLists=prefs.playlists||[];prefs={...prefs,...packet.meta,syncVersion:rp.version};if(!lv&&localLists.length){for(const p of localLists)if(!prefs.playlists.some(x=>x.name===p.name))prefs.playlists.push(p);prefs.syncVersion=TravelSync.version()}await Vault.savePrefs(prefs);changed=true}}catch(e){console.warn('Preferences sync failed')}}
  if(prefs.syncVersion&&(!rp||prefs.syncVersion>rp.version)){requireNetwork();await client.put(TravelSync.prefsId,prefs.syncVersion,{playlists:prefs.playlists||[],activePlaylist:prefs.activePlaylist||[],seconds:prefs.seconds||5})}
@@ -266,18 +267,25 @@ async function runSync(){
  if(received%50===0)refresh();
  }
  // Existing local photos are given a version without changing their identifiers or contents.
- for(const p of [...all,...deleted]){if(importing||busy){scheduleSync(3000);break}let v=p.syncVersion;if(!v){v=TravelSync.version();p.syncVersion=v;await Vault.saveMeta(p)}
+ for(const p of [...all,...deleted,...voices]){if(importing||busy){scheduleSync(3000);break}let v=p.syncVersion;if(!v){v=TravelSync.version();p.syncVersion=v;await Vault.saveMeta(p)}
  if(remoteMap.get(p.id)?.version>=v)continue;
  if((p.storedSize||0)>12500000){skipped++;continue}
  status('syncStatus','מעלה תמונות לאלבום… '+fmt(sent));const [media,thumb]=await Promise.all([Vault.photoBlob(p,'media'),Vault.photoBlob(p,'thumb')]);
  if(p.syncVersion!==v)continue;requireNetwork();const result=await client.put(p.id,v,{...p,syncVersion:v},media,thumb);if(result==='ok')sent++;
  }
- syncUI(skipped?'error':'ok','הועלו '+fmt(sent)+' · התקבלו '+fmt(received)+' · '+fmt(all.length)+' תמונות במכשיר'+(skipped?' · '+fmt(skipped)+' קבצים גדולים נשארו מקומיים.':' · מעודכן.'));
+ syncUI(skipped?'error':'ok','הועלו '+fmt(sent)+' · התקבלו '+fmt(received)+' · '+fmt(all.length)+' תמונות במכשיר · '+fmt(activeVoices().length)+' הקלטות'+(skipped?' · '+fmt(skipped)+' קבצים גדולים נשארו מקומיים.':' · מעודכן.'));
  }catch(e){const reason=networkPause();if(reason)syncUI('paused',reason);else syncUI('error','הסנכרון ינסה שוב. '+e.message+' התמונות שכבר במכשיר לא נמחקו.')}
  finally{syncing=false;if(changed){playlist=[...(prefs.activePlaylist||[])];$('seconds').value=String(prefs.seconds||5);refresh();if(!$('mapView').hidden)fitMap()}storageInfo()}
 }
 function mergeRemote(current,incoming,version){
- const remote={...incoming,syncVersion:version};if(!current)return remote;
+ const remote={...incoming,syncVersion:version};if(remote.kind==='voice')remote.deletedAt='1970-01-01T00:00:00.000Z';if(!current)return remote;
+ if(current.kind==='voice'||remote.kind==='voice'){
+  if(current.kind!==remote.kind)throw Error('Record type mismatch');
+  if((current.voiceVersion||'')>(remote.voiceVersion||'')||((current.voiceVersion||'')===(remote.voiceVersion||'')&&(current.syncVersion||'')>version)){
+   return {...current,syncVersion:current.syncVersion>version?current.syncVersion:TravelSync.version(version),reassert:true};
+  }
+  return remote;
+ }
  const localNewer=(current.syncVersion||'')>version;
  const m=localNewer?{...current}:remote;const other=localNewer?remote:current;
  let repair=false;
@@ -289,7 +297,8 @@ function mergeRemote(current,incoming,version){
 }
 function replaceRecords(items){
  const ids=new Set(items.map(p=>p.id));all=all.filter(p=>!ids.has(p.id));deleted=deleted.filter(p=>!ids.has(p.id));
- for(const p of items)(p.deletedAt?deleted:all).push(p);
+ voices=voices.filter(p=>!ids.has(p.id));
+ for(const p of items)(p.kind==='voice'?voices:p.deletedAt?deleted:all).push(p);
 }
 function canEdit(){if(!unlocked)return false;if(busy||importing||syncing){notify('יש להמתין לסיום הפעולה או הסנכרון.');return false}return true}
 async function commitMetas(items){busy=true;try{await Vault.saveMetas(items);replaceRecords(items);selected.clear();area=null;refresh();scheduleSync();return true}catch(e){notify('לא נשמרו שינויים: '+e.message);return false}finally{busy=false}}
@@ -348,5 +357,84 @@ $('closeShare').onclick=()=>$('shareDialog').close();$('shareDialog').addEventLi
 $('shareAlbum').onclick=()=>prepareShare(albumPhotos(),activeTrip||'כל התמונות');
 $('sharePlaylist').onclick=()=>prepareShare(playlist.flatMap(t=>sorted(all.filter(p=>p.trip===t))),'מצגת',Number($('seconds').value));
 $('viewerShare').onclick=()=>{const p=viewItems[viewIndex];if(p)prepareShare([p],p.name)};
+// Voice records are separate encrypted vault entries; never rewrite the associated photo.
+const VOICE_LIMIT=8*1024*1024,VOICE_SECONDS=300;
+function voiceRecord(scope,target){return voices.filter(v=>v.voiceScope===scope&&v.voiceTarget===target).sort((a,b)=>String(b.voiceVersion).localeCompare(String(a.voiceVersion))||b.id.localeCompare(a.id))[0]}
+function activeVoices(){return voices.filter(v=>!v.voiceDeletedAt&&voiceRecord(v.voiceScope,v.voiceTarget)?.id===v.id)}
+function voiceLabel(scope,target){const v=voiceRecord(scope,target);return v&&!v.voiceDeletedAt?'🎙 הקלטה שמורה':'🎙 הקלטה'}
+async function saveVoiceRecord(scope,target,blob,title=''){
+ if(!['photo','album'].includes(scope)||!target)throw Error('יעד לא תקין');
+ if(blob&&(!blob.size||blob.size>VOICE_LIMIT||!blob.type.startsWith('audio/')))throw Error('ההקלטה ריקה, גדולה מדי או בפורמט לא נתמך');
+ const old=voiceRecord(scope,target),version=TravelSync.version([old?.syncVersion||'',old?.voiceVersion||''].sort().at(-1));
+ const meta={id:old?.id||crypto.randomUUID(),kind:'voice',voiceScope:scope,voiceTarget:target,voiceVersion:version,voiceDeletedAt:blob?null:new Date().toISOString(),syncVersion:version,mediaType:blob?.type||'audio/mp4',thumbType:'image/jpeg',storedSize:blob?.size||0,trip:scope==='album'?target:(all.find(p=>p.id===target)?.trip||title||'הקלטות'),name:'הקלטה קולית',unsupported:true,deletedAt:'1970-01-01T00:00:00.000Z'};
+ await Vault.savePhoto(meta,blob||new Blob([],{type:meta.mediaType}),new Blob([],{type:'image/jpeg'}));replaceRecords([meta]);scheduleSync();return meta;
+}
+function renderOrphanVoices(){
+ const items=activeVoices().filter(v=>v.voiceScope==='album'&&!all.some(p=>p.trip===v.voiceTarget));
+ $('orphanVoices').replaceChildren(...items.map(v=>btn('🎙 '+v.voiceTarget,()=>openVoice('album',v.voiceTarget,v.voiceTarget),'outline')));
+ $('orphanVoiceSection').hidden=!items.length;
+}
+let voiceSession=null;
+function clearVoiceAudio(){const a=$('voiceAudio');a.pause();a.removeAttribute('src');a.load();a.hidden=true}
+function releaseVoice(s){clearInterval(s.timer);for(const track of s.stream?.getTracks()||[])track.stop();s.stream=null}
+function voicePreview(s,blob){if(s.url){clearVoiceAudio();URL.revokeObjectURL(s.url)}s.url=null;if(blob?.size){s.url=URL.createObjectURL(blob);$('voiceAudio').src=s.url;$('voiceAudio').hidden=false}else clearVoiceAudio()}
+function voiceControls(s){
+ const recording=s.phase==='recording',pending=s.phase==='requesting'||s.phase==='stopping'||s.phase==='saving';
+ $('voiceStart').disabled=recording||pending;$('voiceStop').disabled=!recording;$('voiceSave').disabled=!s.draft||recording||pending;$('voiceDiscard').disabled=!s.draft||recording||pending;$('voiceDelete').disabled=!s.saved||recording||pending||!!s.draft;$('voiceClose').disabled=s.phase==='saving';
+ $('voiceStart').textContent=s.saved?'🎙 הקלט מחדש':'🎙 התחל הקלטה';
+}
+async function openVoice(scope,target,title){
+ if(!canEdit()||!target)return;
+ if(playing){playing=false;clearTimeout(viewerTimer);$('viewerPlay').textContent='▶ הפעל מצגת'}
+ busy=true;const s=voiceSession={scope,target,title,phase:'idle',draft:null,saved:null,url:null,stream:null};
+ status('voiceTitle',scope==='album'?'הקלטה לאלבום: '+title:'הקלטה לתמונה: '+title);status('voiceStatus','הקלטה פרטית ומוצפנת. עד 5 דקות.');
+ clearVoiceAudio();voiceControls(s);$('voiceDialog').showModal();
+ const v=voiceRecord(scope,target);
+ if(v&&!v.voiceDeletedAt){s.phase='saving';voiceControls(s);try{const b=await Vault.photoBlob(v,'media');if(voiceSession===s){s.saved=b;voicePreview(s,b);status('voiceStatus','הקלטה שמורה. אפשר להאזין או להחליף.')}}catch{status('voiceStatus','לא ניתן לטעון את ההקלטה. לא בוצע שינוי.')}finally{if(voiceSession===s){s.phase='idle';voiceControls(s)}}}
+}
+function closeVoice(force=false){
+ const s=voiceSession;if(!s)return;if(s.phase==='saving'&&!force)return;
+ if(!force&&(s.draft||['recording','stopping','requesting'].includes(s.phase))&&!confirm('לסגור בלי לשמור את ההקלטה החדשה?'))return;
+ voiceSession=null;releaseVoice(s);if(s.recorder&&s.recorder.state!=='inactive')try{s.recorder.stop()}catch{}clearVoiceAudio();if(s.url)URL.revokeObjectURL(s.url);$('voiceDialog').close();busy=false;if(unlocked){refresh();if($('viewer').open&&viewItems[viewIndex])$('viewerVoice').textContent=voiceLabel('photo',viewItems[viewIndex].id);scheduleSync()}
+}
+$('voiceClose').onclick=()=>closeVoice();$('voiceDialog').addEventListener('cancel',e=>{e.preventDefault();closeVoice()});
+$('voiceStart').onclick=async()=>{
+ const s=voiceSession;if(!s||s.phase!=='idle')return;
+ if(s.draft&&!confirm('להחליף את ההקלטה שעדיין לא נשמרה?'))return;
+ if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){status('voiceStatus','הקלטה אינה זמינה בדפדפן זה. נסה Safari או Chrome עם הרשאת מיקרופון.');return}
+ s.phase='requesting';voiceControls(s);status('voiceStatus','ממתין להרשאת מיקרופון…');
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});if(voiceSession!==s){for(const t of stream.getTracks())t.stop();return} s.stream=stream;
+  const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'].find(t=>MediaRecorder.isTypeSupported?.(t));
+  const recorder=s.recorder=new MediaRecorder(stream,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:64000});let chunks=[],bytes=0,tooLarge=false,failed=false;
+  recorder.ondataavailable=e=>{if(!e.data.size||tooLarge)return;bytes+=e.data.size;if(bytes>VOICE_LIMIT){tooLarge=true;stopVoice(s);return}chunks.push(e.data)};
+  recorder.onerror=()=>{failed=true;releaseVoice(s);if(voiceSession===s){s.phase='idle';voiceControls(s);status('voiceStatus','תקלה בהקלטה. ההקלטה הקודמת לא השתנתה.')}};
+  recorder.onstop=()=>{releaseVoice(s);if(voiceSession!==s||failed)return;s.phase='idle';const blob=new Blob(chunks,{type:recorder.mimeType||chunks[0]?.type||'audio/mp4'});if(tooLarge||!blob.size){status('voiceStatus',tooLarge?'ההקלטה גדולה מדי. נסה הקלטה קצרה יותר.':'לא התקבל שמע. נסה שוב.');voicePreview(s,s.draft||s.saved)}else{s.draft=blob;voicePreview(s,blob);status('voiceStatus','האזן להקלטה. לחץ שמירה כדי לשמור באופן מוצפן.')}voiceControls(s)};
+  recorder.start(1000);$('voiceAudio').pause();s.started=Date.now();s.phase='recording';voiceControls(s);status('voiceStatus','מקליט… 0:00');s.timer=setInterval(()=>{const n=Math.floor((Date.now()-s.started)/1000);status('voiceStatus','מקליט… '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'));if(n>=VOICE_SECONDS)stopVoice(s)},250);
+ }catch(e){releaseVoice(s);if(voiceSession===s){s.phase='idle';voiceControls(s);status('voiceStatus','לא ניתן להפעיל מיקרופון. בדוק הרשאות או נסה שוב.')}} 
+};
+function stopVoice(s=voiceSession){if(!s||s.phase!=='recording')return;s.phase='stopping';clearInterval(s.timer);voiceControls(s);status('voiceStatus','מסיים הקלטה…');try{s.recorder.stop()}catch{releaseVoice(s);s.phase='idle';voiceControls(s);status('voiceStatus','לא ניתן לסיים את ההקלטה. נסה שוב.')} }
+$('voiceStop').onclick=()=>stopVoice();
+$('voiceDiscard').onclick=()=>{const s=voiceSession;if(!s||!confirm('לבטל את ההקלטה החדשה?'))return;s.draft=null;voicePreview(s,s.saved);voiceControls(s);status('voiceStatus','ההקלטה החדשה בוטלה.')};
+$('voiceSave').onclick=async()=>{const s=voiceSession;if(!s?.draft||s.phase!=='idle')return;if(s.saved&&!confirm('להחליף את ההקלטה השמורה?'))return;s.phase='saving';voiceControls(s);try{await saveVoiceRecord(s.scope,s.target,s.draft,s.title);s.saved=s.draft;s.draft=null;status('voiceStatus','נשמרה במכשיר באופן מוצפן. הסנכרון יתבצע בחיבור הבא.')}catch(e){status('voiceStatus','לא נשמרה: '+e.message)}finally{s.phase='idle';voiceControls(s)}};
+$('voiceDelete').onclick=async()=>{const s=voiceSession;if(!s?.saved||s.phase!=='idle'||!confirm('למחוק את ההקלטה השמורה? המחיקה תסתנכרן גם למכשירים האחרים.'))return;s.phase='saving';voiceControls(s);try{await saveVoiceRecord(s.scope,s.target,null,s.title);s.saved=null;voicePreview(s,null);status('voiceStatus','ההקלטה נמחקה. גיבויים ישנים עשויים עדיין להכיל אותה.')}catch(e){status('voiceStatus','המחיקה לא הושלמה: '+e.message)}finally{s.phase='idle';voiceControls(s)}};
+$('viewerVoice').onclick=()=>{const p=viewItems[viewIndex];if(p)openVoice('photo',p.id,p.name)};
+$('albumVoice').onclick=()=>openVoice('album',activeTrip,activeTrip);
+window.addEventListener('pagehide',()=>{const s=voiceSession;if(s)releaseVoice(s)});
+// Updating replaces application files only; IndexedDB, keys and album contents are untouched.
+async function waitForWorker(worker,timeout=15000){
+ if(!worker||worker.state==='activated')return;
+ await new Promise((resolve,reject)=>{let timer;const done=e=>{clearTimeout(timer);worker.removeEventListener('statechange',check);e?reject(e):resolve()};const check=()=>{if(worker.state==='activated')done();else if(worker.state==='redundant')done(Error('העדכון לא הותקן'))};timer=setTimeout(()=>done(Error('העדכון עדיין לא מוכן. נסה שוב.')),timeout);worker.addEventListener('statechange',check);check()});
+}
+$('updateApp').onclick=async()=>{
+ if(busy||importing||syncing){notify('המתן לסיום השמירה או הסנכרון לפני עדכון.');return}
+ if(navigator.onLine===false){status('updateStatus','אין חיבור לאינטרנט. נסה שוב כשתתחבר.');return}
+ busy=true;$('updateApp').disabled=true;status('updateStatus','בודק עדכון…');
+ try{if(navigator.serviceWorker){const reg=await navigator.serviceWorker.getRegistration();if(reg){await reg.update();const w=reg.installing||reg.waiting;if(w){w.postMessage({type:'SKIP_WAITING'});await waitForWorker(w)}}}
+  try{sessionStorage.setItem('travel-update-result','1')}catch{}location.reload();
+ }catch(e){status('updateStatus','העדכון לא הושלם: '+e.message);busy=false;$('updateApp').disabled=false}
+};
+try{if(sessionStorage.getItem('travel-update-result')){sessionStorage.removeItem('travel-update-result');status('updateStatus','האפליקציה נטענה מחדש · V9')}}catch{}
+
 init();
 

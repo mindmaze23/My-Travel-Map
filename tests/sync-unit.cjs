@@ -33,7 +33,40 @@ const run=(ctx,code)=>vm.runInContext(code,ctx);
  await run(b,'runSync()');await run(a,'runSync()');assert.equal(run(a,'all.length'),1);assert.equal(run(a,'all[0].id'),id);
  await run(a,'Vault.forget()');run(a,'Vault.lock()');assert.equal(await run(a,'Vault.autoUnlock()'),false);await run(a,"Vault.unlock('test-password')");assert.equal(await run(a,'(async()=> (await Vault.loadMeta()).length)()'),1);
  await run(a,'Vault.remember()');run(a,'Vault.lock()');assert.equal(await run(a,'Vault.autoUnlock()'),true);
+ // Voice data uses the same authenticated ciphertext transport, independent of photo and album metadata.
+ const photoVoice=await run(a,`saveVoiceRecord('photo','${id}',new Blob(['private-photo-audio'],{type:'audio/mp4'}),'test.png')`);
+ const albumVoice=await run(a,"saveVoiceRecord('album','B',new Blob(['private-album-audio'],{type:'audio/webm'}),'B')");
+ assert.equal(run(a,'all.length'),1);assert.equal(run(a,'deleted.length'),0);assert.equal(run(a,'activeVoices().length'),2);
+ await run(a,'runSync()');await run(b,'runSync()');assert.equal(run(b,'activeVoices().length'),2);
+ for(const [voice,plaintext] of [[photoVoice,'private-photo-audio'],[albumVoice,'private-album-audio']]){
+  assert(!Buffer.from(await cloud.get(voice.id).body.arrayBuffer()).includes(Buffer.from(plaintext)));
+  assert.equal(await run(b,`(async()=>await (await Vault.photoBlob(voices.find(v=>v.id==='${voice.id}'),'media')).text())()`),plaintext);
+ }
+ await run(b,`commitMetas(all.map(p=>{const v=TravelSync.version(p.syncVersion);return {...p,trip:'C',albumVersion:v,syncVersion:v}}))`);
+ await run(b,'runSync()');await run(a,'runSync()');assert.equal(run(a,'all[0].trip'),'C');assert.equal(run(a,`voiceRecord('photo','${id}').id`),photoVoice.id);
+ assert.equal(await run(a,"(async()=>await (await Vault.photoBlob(all[0],'media')).text())()"),'media');
+ await run(b,`saveVoiceRecord('photo','${id}',new Blob(['replacement'],{type:'audio/mp4'}))`);
+ await run(b,'runSync()');await run(a,'runSync()');
+ assert.equal(await run(a,`(async()=>await (await Vault.photoBlob(voiceRecord('photo','${id}'),'media')).text())()`),'replacement');
+ // Backup is encrypted and restore includes standalone audio entries.
+ const backup=await run(a,"(async()=>{let parts=[];for await(const line of Vault.backupLines())parts.push(line);return new Blob(parts)})()");
+ assert(!(await backup.text()).includes('replacement'));assert(!(await backup.text()).includes('private-album-audio'));
+ const c=context();c.backup=backup;
+ await run(c,"(async()=>{await Vault.init();await Vault.restore(backup,'test-password',()=>{});replaceRecords(await Vault.loadMeta());await Vault.remember()})()");
+ assert.equal(run(c,'all.length'),1);assert.equal(run(c,'activeVoices().length'),2);
+ assert.equal(await run(c,`(async()=>await (await Vault.photoBlob(voiceRecord('photo','${id}'),'media')).text())()`),'replacement');
+ assert.equal(await run(c,"(async()=>await (await Vault.photoBlob(voiceRecord('album','B'),'media')).text())()"),'private-album-audio');
+ // Delete replaces audio with an encrypted tombstone and propagates, without deleting photo.
+ await run(a,`saveVoiceRecord('photo','${id}',null)`);await run(a,'runSync()');await run(b,'runSync()');
+ assert.equal(run(b,'activeVoices().length'),1);assert.equal(run(b,'all.length'),1);
+ assert.equal(await run(b,`(async()=> (await Vault.photoBlob(voiceRecord('photo','${id}'),'media')).size)()`),0);
+ // Verify concurrent first recordings from offline devices resolve deterministically.
+ await run(a,"saveVoiceRecord('album','Offline',new Blob(['one'],{type:'audio/mp4'}))");
+ await run(b,"saveVoiceRecord('album','Offline',new Blob(['two'],{type:'audio/mp4'}))");
+ await run(a,'runSync()');await run(b,'runSync()');await run(a,'runSync()');
+ assert.equal(run(a,"voiceRecord('album','Offline').id"),run(b,"voiceRecord('album','Offline').id"));
+ assert.equal(run(a,"activeVoices().filter(v=>v.voiceTarget==='Offline').length"),1);
  const zip=await run(a,"zipFiles([new File(['a'],'a.txt'),new File(['b'],'b.txt')])");fs.writeFileSync('/tmp/travel-test.zip',Buffer.from(await zip.arrayBuffer()));
  const html=read('index.html'),ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));for(const m of read('app.js').matchAll(/\$\('([^']+)'\)/g))assert(ids.has(m[1]),'missing HTML id '+m[1]);
- console.log('PASS: encrypted mock transport, two independent vaults, ID+GPS preserved, move/delete/restore sync, stale-write repair, local lock/remember, ZIP and control IDs');
+ console.log('PASS: encrypted mock transport, two independent vaults, ID+GPS preserved, move/delete/restore sync, stale-write repair, local lock/remember, ZIP, control IDs, encrypted photo and album audio, photo moves, replacement, deletion, backup/restore, concurrent recordings');
 })().catch(e=>{console.error(e);process.exit(1)});

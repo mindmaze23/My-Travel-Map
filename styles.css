@@ -106,3 +106,14 @@ h2{font-size:1.65rem;font-weight:850;margin:0 0 12px}h3{font-size:1.17rem;font-w
 #viewer .stage{min-width:0;grid-template-columns:minmax(0,1fr)}
 @media(max-width:900px){.photo-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.photo-filter label{display:none}.photo-filter input,.photo-filter button{grid-column:1/-1}.navigation{grid-template-columns:repeat(4,minmax(0,1fr))}.nav,.trip-actions button,.album-actions button,.saved>*{min-width:0;overflow-wrap:anywhere}.header .brand-mark{flex:none}.album-actions{min-width:0}.album-actions button{white-space:normal}.panel{min-width:0}.sync-box{min-width:0}#viewer .stage{height:min(56dvh,650px)}}
 @media(max-width:800px){.trip-actions{grid-template-columns:minmax(0,1fr)}.overview .summary{min-width:0;flex-wrap:wrap}.header h1{overflow-wrap:normal}.saved>div{max-width:100%;flex-wrap:wrap}.viewerControls button{min-width:0;max-width:100%;flex:1 1 100px}.album-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* V9 voice memories and safe app refresh */
+.update-row{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.6rem 0;color:var(--muted,#536c63);font-size:.85rem}
+.update-row button{min-height:44px;font-weight:700}
+.voice-button{background:#174b42;color:#fff;border:1px solid #174b42;border-radius:10px;font-weight:700;min-height:48px;padding:.65rem .85rem;white-space:normal;cursor:pointer}
+.voice-button:disabled{opacity:.45;cursor:default}
+#voiceDialog{width:min(94vw,500px);max-width:94vw;box-sizing:border-box}
+#voiceDialog h2{overflow-wrap:anywhere;min-width:0}
+#voiceAudio{width:100%;max-width:100%;margin:1rem 0}
+.voice-controls{display:flex;flex-wrap:wrap;gap:.5rem}
+.voice-controls button{flex:1 1 125px;min-height:48px}
