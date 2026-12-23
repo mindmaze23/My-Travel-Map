@@ -93,3 +93,6 @@ h2{font-size:1.65rem;font-weight:850;margin:0 0 12px}h3{font-size:1.17rem;font-w
 
 @media(min-width:801px){.gallery{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 .map-pin{background:#ac522c;font-size:17px;font-weight:850;border:3px solid white}
+
+/* Mobile viewport containment */
+@media(max-width:800px){main,.panel,.header,.brand,.overview,.navigation,.album-head,.album-actions,.trip-card,.photo,.photo-filter,.selection,.row,.head{min-width:0;max-width:100%}.brand{flex:1 1 180px}.brand>div{min-width:0}.header h1,.header p,.album-head h2,.trip-copy,.status{overflow-wrap:anywhere}.navigation,.gallery,.trip-cards,.album-actions,.photo-filter{grid-template-columns:repeat(2,minmax(0,1fr))}.navigation{grid-template-columns:repeat(4,minmax(0,1fr))}.album-actions button,.photo-filter>*{min-width:0;max-width:100%;white-space:normal}.overview .primary,.row>*,.selection>*{max-width:100%;min-width:0}.destination-modes{grid-template-columns:repeat(2,minmax(0,1fr))}dialog{max-width:calc(100% - 16px)}img{max-width:100%}}
